@@ -890,7 +890,6 @@ function openSettings(page) {
       </div>
       <div class="set-list">
         ${setRow('theme', '화면 모드', theme)}
-        ${setRow('backup', '백업', '내보내기·가져오기')}
       </div>`, 'settings', { noActions: true });
     return;
   }

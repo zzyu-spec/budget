@@ -16,7 +16,13 @@
   --otk-bg: #EAE2F3; --otk-fg: #542A7A; --otk-dot: #7B4BA8;
   --club-bg: #DCEDF0; --club-fg: #13515C; --club-dot: #2A8494;
   --basic-bg: #E8E9EE; --basic-fg: #3D4053; --basic-dot: #7A7D92;
-  --plum-bg: #F1E2EA; --plum-fg: #6E1F3E; --plum-dot: #8A2E55;
+  --red-bg: #F9E1DF; --red-fg: #8A231D; --red-dot: #C8423A;
+  --gold-bg: #F4EFCF; --gold-fg: #5E5209; --gold-dot: #B39B1E;
+  --leaf-bg: #E0F0DC; --leaf-fg: #2B5E28; --leaf-dot: #4A9A48;
+  --indigo-bg: #E4E4F8; --indigo-fg: #33368A; --indigo-dot: #5A5FC8;
+  --pink-bg: #FBE3EB; --pink-fg: #8E2A4E; --pink-dot: #E0698F;
+  --slate-bg: #E3E8EE; --slate-fg: #2F3E4D; --slate-dot: #5B7187;
+  --plum-bg: #F4E0F1; --plum-fg: #6E2266; --plum-dot: #A8429E;
   --coral-bg: #FBE4DA; --coral-fg: #8A3415; --coral-dot: #D0643A;
   --amber-bg: #F6EAD0; --amber-fg: #6E4A0C; --amber-dot: #C98A2B;
   --olive-bg: #E8EED5; --olive-fg: #435212; --olive-dot: #7E9433;
@@ -37,7 +43,13 @@
     --otk-bg: #2D2244; --otk-fg: #CBB0F2; --otk-dot: #9C78DB;
     --club-bg: #17323A; --club-fg: #8DD3E0; --club-dot: #4AAFC2;
     --basic-bg: #232838; --basic-fg: #C6C8D6; --basic-dot: #8D90A6;
-    --plum-bg: #36202E; --plum-fg: #E7A9C9; --plum-dot: #C8739F;
+    --red-bg: #3B1B1A; --red-fg: #F4AAA4; --red-dot: #E8736B;
+    --gold-bg: #33301A; --gold-fg: #E6D88A; --gold-dot: #D3BE4E;
+    --leaf-bg: #1D3320; --leaf-fg: #A9DCA3; --leaf-dot: #6EBF68;
+    --indigo-bg: #24264A; --indigo-fg: #B9BBF4; --indigo-dot: #8589E6;
+    --pink-bg: #3D2029; --pink-fg: #F7B7CB; --pink-dot: #F08FAF;
+    --slate-bg: #222A33; --slate-fg: #BCC8D6; --slate-dot: #8597AB;
+    --plum-bg: #3A1E38; --plum-fg: #EBA9E1; --plum-dot: #CC6DC0;
     --coral-bg: #3B2219; --coral-fg: #F2B39A; --coral-dot: #E0805B;
     --amber-bg: #352A16; --amber-fg: #EBC57E; --amber-dot: #D9A54A;
     --olive-bg: #262D17; --olive-fg: #C3D58C; --olive-dot: #9AB352;
@@ -58,7 +70,13 @@
     --otk-bg: #2D2244; --otk-fg: #CBB0F2; --otk-dot: #9C78DB;
     --club-bg: #17323A; --club-fg: #8DD3E0; --club-dot: #4AAFC2;
     --basic-bg: #232838; --basic-fg: #C6C8D6; --basic-dot: #8D90A6;
-    --plum-bg: #36202E; --plum-fg: #E7A9C9; --plum-dot: #C8739F;
+    --red-bg: #3B1B1A; --red-fg: #F4AAA4; --red-dot: #E8736B;
+    --gold-bg: #33301A; --gold-fg: #E6D88A; --gold-dot: #D3BE4E;
+    --leaf-bg: #1D3320; --leaf-fg: #A9DCA3; --leaf-dot: #6EBF68;
+    --indigo-bg: #24264A; --indigo-fg: #B9BBF4; --indigo-dot: #8589E6;
+    --pink-bg: #3D2029; --pink-fg: #F7B7CB; --pink-dot: #F08FAF;
+    --slate-bg: #222A33; --slate-fg: #BCC8D6; --slate-dot: #8597AB;
+    --plum-bg: #3A1E38; --plum-fg: #EBA9E1; --plum-dot: #CC6DC0;
     --coral-bg: #3B2219; --coral-fg: #F2B39A; --coral-dot: #E0805B;
     --amber-bg: #352A16; --amber-fg: #EBC57E; --amber-dot: #D9A54A;
     --olive-bg: #262D17; --olive-fg: #C3D58C; --olive-dot: #9AB352;
@@ -179,6 +197,12 @@ h2 { margin: 0; font-size: 16px; font-weight: 700; }
 .c-otk { --cbg: var(--otk-bg); --cfg: var(--otk-fg); --cdot: var(--otk-dot); }
 .c-club { --cbg: var(--club-bg); --cfg: var(--club-fg); --cdot: var(--club-dot); }
 .c-basic { --cbg: var(--basic-bg); --cfg: var(--basic-fg); --cdot: var(--basic-dot); }
+.c-red { --cbg: var(--red-bg); --cfg: var(--red-fg); --cdot: var(--red-dot); }
+.c-gold { --cbg: var(--gold-bg); --cfg: var(--gold-fg); --cdot: var(--gold-dot); }
+.c-leaf { --cbg: var(--leaf-bg); --cfg: var(--leaf-fg); --cdot: var(--leaf-dot); }
+.c-indigo { --cbg: var(--indigo-bg); --cfg: var(--indigo-fg); --cdot: var(--indigo-dot); }
+.c-pink { --cbg: var(--pink-bg); --cfg: var(--pink-fg); --cdot: var(--pink-dot); }
+.c-slate { --cbg: var(--slate-bg); --cfg: var(--slate-fg); --cdot: var(--slate-dot); }
 .c-plum { --cbg: var(--plum-bg); --cfg: var(--plum-fg); --cdot: var(--plum-dot); }
 .c-coral { --cbg: var(--coral-bg); --cfg: var(--coral-fg); --cdot: var(--coral-dot); }
 .c-amber { --cbg: var(--amber-bg); --cfg: var(--amber-fg); --cdot: var(--amber-dot); }
@@ -404,3 +428,5 @@ button, input, textarea, select, legend, label { word-break: keep-all; overflow-
 .palette .swatch i { width: 22px; height: 22px; border-radius: 11px; }
 .palette .swatch[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--ink); }
 .type-edit.picking { border-color: var(--accent-text); }
+.type-edit .x-space { width: 34px; flex-shrink: 0; }
+.sort-list .type-edit.lock:has(.x-space) input { color: var(--ink); -webkit-text-fill-color: var(--ink); }

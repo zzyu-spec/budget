@@ -92,7 +92,7 @@ function normalize(d) {
       type: String(e.type || ''), typeName: String(e.typeName || ''),
       cat: String(e.cat || ''), catName: String(e.catName || ''),
       fixedId: e.fixedId ? String(e.fixedId) : '',
-      memo: String(e.memo || '').slice(0, 60), at: Number(e.at) || 0
+      memo: String(e.memo || '').slice(0, 100), at: Number(e.at) || 0
     })),
     outTypes, inTypes, typeBudget,
     last: { out: d.last && d.last.out ? String(d.last.out) : null, in: d.last && d.last.in ? String(d.last.in) : null }
@@ -182,6 +182,7 @@ function pct(used, total) {
 const app = document.getElementById('app');
 let route = 'home';
 let viewStart = periodStartOf(today());
+let showAllTypes = false;
 
 function render() {
   route = location.hash === '#list' ? 'list' : 'home';
@@ -283,10 +284,12 @@ function renderList() {
     const last = groups[groups.length - 1];
     if (last && last.date === e.date) last.items.push(e); else groups.push({ date: e.date, items: [e] });
   }
-  const types = Object.entries(s.byType).sort((a, b) => b[1].amount - a[1].amount);
+  const allTypes = Object.entries(s.byType).sort((a, b) => b[1].amount - a[1].amount);
+  const types = showAllTypes ? allTypes : allTypes.slice(0, 5);
+  const more = allTypes.length > 5 ? `<button type="button" class="link-btn" data-action="toggle-types" aria-expanded="${showAllTypes}">${showAllTypes ? '접기' : `${allTypes.length - 5}개 더 보기`}</button>` : '';
   const typeCard = types.length ? `
     <section class="section" aria-labelledby="ty-h">
-      <h2 id="ty-h">어디에 썼나요</h2>
+      <div class="row"><h2 id="ty-h">어디에 썼나요</h2>${more}</div>
       <div class="card type-grid">${types.map(([name, v]) => `
         <div class="type-row"><span class="chip c-${v.color}">${esc(name)}</span><span class="bar thin" aria-hidden="true"><i style="width:${pct(v.amount, s.spentAll)}%"></i></span><b class="num">${won(v.amount)}원</b></div>`).join('')}
       </div>
@@ -344,6 +347,7 @@ const sheetDelete = document.getElementById('sheet-delete');
 let mode = null;
 let editing = null;
 let pendingImport = null;
+let pendingWeple = null;
 
 function openSheet(title, html, m) {
   mode = m;
@@ -399,7 +403,7 @@ function openEntry(id, kind, opts = {}) {
     <fieldset class="field"><legend>${k === 'in' ? '예산에 더할까요' : '어느 예산에서 뺄까요'}</legend><div class="opt-grid" id="cat-chips">${catChips}</div></fieldset>
     <div class="field-row">
       <label class="field"><span>날짜</span><input name="date" type="date" value="${esc(v.date)}"></label>
-      <label class="field"><span>메모</span><input name="memo" type="text" maxlength="60" placeholder="선택" value="${esc(v.memo)}"></label>
+      <label class="field"><span>메모</span><input name="memo" type="text" maxlength="100" placeholder="선택" value="${esc(v.memo)}"></label>
     </div>`, 'entry');
   if (!e && !opts.keep && !pre) setTimeout(() => document.getElementById('f-amount')?.focus(), 60);
 }
@@ -474,6 +478,15 @@ function openSettings(focus) {
       <h3>한 달 시작일</h3>
       <label class="inline-field">매달 <input type="text" inputmode="numeric" id="f-start" class="num" value="${data.startDay}" aria-label="한 달 시작일"> 일부터 (월급날에 맞추면 좋아요)</label>
     </div>
+    <div class="set-group" id="set-weple">
+      <h3>위플 가계부에서 가져오기</h3>
+      <p class="help">위플 가계부에서 내보낸 CSV 파일을 고르면 내역을 이 가계부에 더해요. 지금 기록은 그대로 남고, 같은 파일을 두 번 넣어도 겹치지 않아요.</p>
+      <button type="button" class="btn ghost small" data-action="weple">CSV 파일 고르기</button>
+      <div id="weple-confirm" class="import-confirm" hidden>
+        <p id="weple-msg"></p>
+        <button type="button" class="btn primary small" data-action="weple-apply">가져오기</button>
+      </div>
+    </div>
     <div class="set-group">
       <h3>백업</h3>
       <p class="help">기록은 이 기기의 브라우저에만 있어요. 가끔 파일로 저장해 두세요.</p>
@@ -506,7 +519,7 @@ function submitEntry() {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { sheetError.textContent = '날짜를 골라 주세요.'; return false; }
   const t = typeOf(type, kind);
   const c = catOf(cat);
-  const memo = String(fd.get('memo') || '').trim().slice(0, 60);
+  const memo = String(fd.get('memo') || '').trim().slice(0, 100);
   const fields = {
     kind, amount, date, memo, type, cat,
     fixedId: kind === 'out' ? String(fd.get('fixedId') || '') : '',
@@ -630,11 +643,16 @@ sheet.addEventListener('click', (ev) => {
   else if (a === 'remove-type') { btn.closest('.type-edit').remove(); }
   else if (a === 'export') { exportData(); }
   else if (a === 'import') { document.getElementById('import-file').click(); }
+  else if (a === 'weple') { document.getElementById('weple-file').click(); }
+  else if (a === 'weple-apply' && pendingWeple) {
+    const n = applyWeple(pendingWeple); pendingWeple = null; save(); closeSheet(); location.hash = '#list'; render();
+    showToast(`내역 ${n}개를 가져왔어요`);
+  }
   else if (a === 'import-apply' && pendingImport) {
     data = pendingImport; pendingImport = null; save(); closeSheet(); viewStart = periodStartOf(today()); render();
   }
 });
-sheet.addEventListener('close', () => { mode = null; editing = null; pendingImport = null; });
+sheet.addEventListener('close', () => { mode = null; editing = null; pendingImport = null; pendingWeple = null; });
 // 지출 분류를 고르면 그 분류에 늘 쓰던 예산이 먼저 골라져요
 sheet.addEventListener('change', (ev) => {
   const el = ev.target;
@@ -663,6 +681,7 @@ app.addEventListener('click', (ev) => {
   if (!btn) return;
   const a = btn.dataset.action;
   if (a === 'settings') openSettings(btn.dataset.focus);
+  else if (a === 'toggle-types') { showAllTypes = !showAllTypes; render(); }
   else if (a === 'prev') { viewStart = shiftPeriod(viewStart, -1); render(); }
   else if (a === 'next') { viewStart = shiftPeriod(viewStart, 1); render(); }
 });
@@ -697,6 +716,121 @@ document.getElementById('import-file').addEventListener('change', async (ev) => 
     sheetError.textContent = '이 파일은 불러올 수 없어요. 가계부에서 저장한 백업 파일인지 확인해 주세요.';
   }
 });
+
+/* ---------- 위플 가계부 CSV 가져오기 ----------
+   열: 사용자, 거래일, 수입/지출, 금액, 분류, 하위 분류, 내역, 지불, 카드, 메모
+   - 분류는 이름이 같은 분류에 넣고, 없으면 새로 만들어요.
+   - 예산에서는 빼지 않아요(예산 칸은 '빼지 않기'). 필요하면 내역을 눌러 바꿔요.
+   - 내역과 메모는 메모 칸에 '내역 · 메모'로 합쳐요. 지불 수단은 가져오지 않아요. */
+function parseCSV(text) {
+  const rows = []; let row = []; let cell = ''; let q = false;
+  text = text.replace(/^\uFEFF/, '');
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+      else cell += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell); cell = ''; rows.push(row); row = [];
+    } else cell += ch;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((c) => c.trim() !== ''));
+}
+function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
+function readWeple(text) {
+  const rows = parseCSV(text);
+  if (!rows.length) return null;
+  const h = rows[0].map((c) => c.trim());
+  const col = (name) => h.indexOf(name);
+  const C = { date: col('거래일'), kind: col('수입/지출'), amount: col('금액'), type: col('분류'), sub: col('하위 분류'), what: col('내역'), memo: col('메모') };
+  if (C.date < 0 || C.kind < 0 || C.amount < 0) return null;
+  const seen = {};
+  const items = [];
+  let skipped = 0;
+  for (const r of rows.slice(1)) {
+    const get = (i) => (i >= 0 && r[i] != null ? String(r[i]).trim() : '');
+    let date = get(C.date).replace(/[./]/g, '-').slice(0, 10);
+    const m = date.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (m) date = `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
+    const amount = digits(get(C.amount));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !amount) { skipped++; continue; }
+    const kind = get(C.kind).includes('수입') ? 'in' : 'out';
+    const typeName = (get(C.type) || '기타').slice(0, 12);
+    const memo = [get(C.what), get(C.memo).replace(/\s*\n\s*/g, ' ')].filter(Boolean).join(' · ').slice(0, 100);
+    const key = [date, kind, amount, typeName, get(C.what), get(C.memo)].join('|');
+    seen[key] = (seen[key] || 0) + 1;
+    items.push({ id: 'w' + hashStr(key + '#' + seen[key]), date, kind, amount, typeName, memo });
+  }
+  if (!items.length) return null;
+  return { items, skipped };
+}
+function findType(kind, name) { return (kind === 'in' ? data.inTypes : outTypesAll()).find((t) => t.name === name); }
+function summarizeWeple(w) {
+  const have = new Set(data.entries.map((e) => e.id));
+  const fresh = w.items.filter((x) => !have.has(x.id));
+  const outN = fresh.filter((x) => x.kind === 'out').length;
+  const newTypes = new Set(fresh.filter((x) => !findType(x.kind, x.typeName)).map((x) => x.kind + ':' + x.typeName));
+  const dates = fresh.map((x) => x.date).sort();
+  return { fresh, outN, inN: fresh.length - outN, newTypes: newTypes.size, dup: w.items.length - fresh.length, from: dates[0], to: dates[dates.length - 1] };
+}
+function applyWeple(w) {
+  const s = summarizeWeple(w);
+  let i = 0;
+  for (const x of s.fresh) {
+    let t = findType(x.kind, x.typeName);
+    if (!t) {
+      t = { id: uid() + (i++), name: x.typeName, color: x.kind === 'in' ? 'job' : PALETTE[data.outTypes.length % PALETTE.length] };
+      (x.kind === 'in' ? data.inTypes : data.outTypes).push(t);
+    }
+    data.entries.push({ id: x.id, kind: x.kind, date: x.date, amount: x.amount, type: t.id, typeName: t.name, cat: '', catName: '', fixedId: '', memo: x.memo, at: 0 });
+  }
+  return s.fresh.length;
+}
+const shortDate = (s) => { const d = parse(s); return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`; };
+document.getElementById('weple-file').addEventListener('change', async (ev) => {
+  const file = ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  const box = document.getElementById('weple-confirm');
+  const msg = document.getElementById('weple-msg');
+  try {
+    const w = readWeple(await file.text());
+    if (!w) throw new Error('bad');
+    const s = summarizeWeple(w);
+    if (!box) return;
+    if (!s.fresh.length) {
+      pendingWeple = null;
+      msg.textContent = `이 파일의 내역 ${w.items.length}개는 이미 다 들어 있어요.`;
+      box.hidden = false; box.querySelector('button').hidden = true;
+      return;
+    }
+    pendingWeple = w;
+    const parts = [`${shortDate(s.from)}부터 ${shortDate(s.to)}까지 지출 ${s.outN}개, 수입 ${s.inN}개를 가져와요.`];
+    if (s.newTypes) parts.push(`위플에서 쓰던 분류 ${s.newTypes}개가 새로 생겨요.`);
+    if (s.dup) parts.push(`이미 들어 있는 ${s.dup}개는 건너뛰어요.`);
+    if (w.skipped) parts.push(`날짜나 금액을 읽지 못한 ${w.skipped}줄은 빼요.`);
+    parts.push('예산에서는 빼지 않고 기록만 남겨요.');
+    msg.textContent = parts.join(' ');
+    box.hidden = false; box.querySelector('button').hidden = false;
+    box.querySelector('button').focus();
+  } catch (e) {
+    pendingWeple = null;
+    sheetError.textContent = '이 파일은 읽을 수 없어요. 위플 가계부에서 내보낸 CSV 파일인지 확인해 주세요.';
+  }
+});
+
+/* ---------- 알림 ---------- */
+let toastTimer = null;
+function showToast(text) {
+  let el = document.getElementById('toast');
+  if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  el.textContent = text; el.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 3000);
+}
 
 render();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -733,18 +733,20 @@ function openEntry(id, kind, opts = {}) {
         </div>
       </div>`;
 
-  openSheet(e ? '내역 편집' : (k === 'in' ? '수입 추가' : '지출 추가'), `
+  openSheet(e ? '내역 편집' : (k === 'in' ? '수입 기록' : '지출 기록'), `
     <div class="seg" role="group" aria-label="구분">
       <button type="button" data-action="kind-out" aria-pressed="${k === 'out'}">지출</button>
       <button type="button" data-action="kind-in" aria-pressed="${k === 'in'}">수입</button>
     </div>
     <input type="hidden" name="kind" value="${k}">
     <input type="hidden" name="fixedId" value="${esc(k === 'out' && rule ? fixedId : '')}">
-    <label class="field"><span>금액</span>
-      <div class="amount-wrap"><input id="f-amount" name="amount" type="text" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(v.amount)}"><span aria-hidden="true">원</span></div>
-    </label>
-    <label class="field"><span>${k === 'in' ? '수입명' : '지출명'}</span><input name="name" type="text" maxlength="40" autocomplete="off" placeholder="${k === 'in' ? '예: 12월 월급' : '예: 점심, 맥북'}" value="${esc(v.name || '')}"></label>
-    <fieldset class="field"><legend>분류</legend><div class="opt-grid">${typeChips}</div></fieldset>
+    <div class="field-row name-amt">
+      <label class="field"><span>${k === 'in' ? '수입명' : '지출명'}</span><input name="name" type="text" maxlength="40" autocomplete="off" placeholder="${k === 'in' ? '예: 12월 월급' : '예: 점심'}" value="${esc(v.name || '')}"></label>
+      <label class="field"><span>금액</span>
+        <div class="amount-wrap"><input id="f-amount" name="amount" type="text" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(v.amount)}"><span aria-hidden="true">원</span></div>
+      </label>
+    </div>
+    <fieldset class="field"><legend>카테고리</legend><div class="opt-grid">${typeChips}</div></fieldset>
     <fieldset class="field"><legend>예산</legend><div class="opt-grid" id="cat-chips">${catChips}</div></fieldset>
     <fieldset class="field"><legend>${k === 'in' ? '입금 수단' : '결제수단'}</legend>${payChips(selPay, payExtra)}</fieldset>
     <div class="field-row">
@@ -765,15 +767,17 @@ function openRule(id) {
   const typeChips = types.map((t) => `<label><input type="radio" name="type" value="${esc(t.id)}"${t.id === selType ? ' checked' : ''}><span>${esc(t.name)}</span></label>`).join('');
   const selCat = catOf(f.cat) ? f.cat : '';
   const catChips = data.categories.map((c) => `<label><input type="radio" name="cat" value="${esc(c.id)}"${c.id === selCat ? ' checked' : ''}><span>${esc(c.name)}</span></label>`).join('')
-    + `<label><input type="radio" name="cat" value=""${selCat ? '' : ' checked'}><span>빼지 않기</span></label>`;
+    + `<label><input type="radio" name="cat" value=""${selCat ? '' : ' checked'}><span>선택 안 함</span></label>`;
   const p = periodOf(viewStart);
   const m = monthOf(p);
   const paid = entriesIn(p).find((e) => e.fixedId === f.id);
   openSheet('고정지출 편집', `
-    <label class="field"><span>지출명</span><input name="name" type="text" maxlength="30" value="${esc(f.name)}"></label>
-    <label class="field"><span>금액</span>
-      <div class="amount-wrap"><input id="f-amount" name="amount" type="text" inputmode="numeric" autocomplete="off" placeholder="?" value="${f.amount ? esc(won(f.amount)) : ''}"><span aria-hidden="true">원</span></div>
-    </label>
+    <div class="field-row name-amt">
+      <label class="field"><span>지출명</span><input name="name" type="text" maxlength="30" value="${esc(f.name)}"></label>
+      <label class="field"><span>금액</span>
+        <div class="amount-wrap"><input id="f-amount" name="amount" type="text" inputmode="numeric" autocomplete="off" placeholder="?" value="${f.amount ? esc(won(f.amount)) : ''}"><span aria-hidden="true">원</span></div>
+      </label>
+    </div>
     ${paid ? `<button type="button" class="btn ghost small" data-action="open-paid" data-id="${esc(paid.id)}">${esc(monthName(m))} 내역 보기</button>`
       : `<button type="button" class="btn ghost small" data-action="record-rule" data-id="${esc(f.id)}">${esc(monthName(m))} 금액 입력</button>`}
     <div class="field-row">
@@ -783,8 +787,8 @@ function openRule(id) {
     ${cycleCustom(f.every)}
     <label class="field"><span>종료 월 <small>선택</small></span><input name="end" type="month" value="${esc(f.end || '')}"></label>
     <p class="help">${esc(f.start.slice(0, 4))}년 ${esc(monthName(f.start))} 시작 · 주기는 시작 월 기준입니다.</p>
-    <fieldset class="field"><legend>분류</legend><div class="opt-grid">${typeChips}</div></fieldset>
-    <fieldset class="field"><legend>어느 예산에서 뺄까요</legend><div class="opt-grid">${catChips}</div></fieldset>
+    <fieldset class="field"><legend>카테고리</legend><div class="opt-grid">${typeChips}</div></fieldset>
+    <fieldset class="field"><legend>예산</legend><div class="opt-grid">${catChips}</div></fieldset>
     <fieldset class="field"><legend>결제수단</legend>${payChips(payOf(f.pay) ? f.pay : '')}</fieldset>
     <p class="help">금액을 비워 두면 ?원으로 표시되며, 결제일에 그 달 금액을 입력하면 됩니다. 변경 내용은 다음 기록부터 적용됩니다. 종료 월을 지정하면 그 이후의 기록은 삭제됩니다.</p>
 `, 'rule');
@@ -849,10 +853,10 @@ function payEdit(x) {
   return `<span class="type-edit" data-sort-item data-id="${x ? esc(x.id) : ''}"><button type="button" class="grip" aria-label="끌어서 순서 변경"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button><input type="text" data-k="name" maxlength="20" placeholder="예: 신한카드" aria-label="결제수단 이름" value="${x ? esc(x.name) : ''}"><button type="button" class="x" data-action="remove-type" aria-label="이 결제수단 지우기">${ICON.x}</button></span>`;
 }
 function fixedLockRow() {
-  return `<span class="type-edit lock" data-sort-item data-id="${FIXED_TYPE}"><button type="button" class="grip" aria-label="끌어서 순서 변경"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button><input type="text" value="고정지출" aria-label="고정지출 (기본 분류)" disabled><small>기본 분류</small></span>`;
+  return `<span class="type-edit lock" data-sort-item data-id="${FIXED_TYPE}"><button type="button" class="grip" aria-label="끌어서 순서 변경"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button><input type="text" value="고정지출" aria-label="고정지출 (기본 카테고리)" disabled><small>기본 카테고리</small></span>`;
 }
 function typeChipEdit(t) {
-  return `<span class="type-edit" data-sort-item data-id="${t ? esc(t.id) : ''}"><button type="button" class="grip" aria-label="끌어서 순서 변경"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button><input type="text" data-k="name" maxlength="12" placeholder="새 분류" aria-label="분류 이름" value="${t ? esc(t.name) : ''}"><button type="button" class="x" data-action="remove-type" aria-label="이 분류 지우기">${ICON.x}</button></span>`;
+  return `<span class="type-edit" data-sort-item data-id="${t ? esc(t.id) : ''}"><button type="button" class="grip" aria-label="끌어서 순서 변경"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button><input type="text" data-k="name" maxlength="12" placeholder="새 카테고리" aria-label="카테고리 이름" value="${t ? esc(t.name) : ''}"><button type="button" class="x" data-action="remove-type" aria-label="이 카테고리 삭제">${ICON.x}</button></span>`;
 }
 /* 설정: 첫 화면은 목록, 누르면 칸마다 따로 열려요 */
 const THEME_KEY = 'budget:theme';
@@ -880,8 +884,8 @@ function openSettings(page) {
       <div class="set-list">
         ${setRow('account', '계정', c.state === 'signedIn' ? (c.email || '로그인됨') : '로그인 안 함')}
         ${setRow('budget', '예산', `${data.categories.length}개 · ${won(budgetSum)}원`)}
-        ${setRow('out', '지출 분류', `${data.outTypes.length + 1}개`)}
-        ${setRow('in', '수입 분류', `${data.inTypes.length}개`)}
+        ${setRow('out', '지출 카테고리', `${data.outTypes.length + 1}개`)}
+        ${setRow('in', '수입 카테고리', `${data.inTypes.length}개`)}
         ${setRow('pay', '결제수단', data.pays.length ? `${data.pays.length}개` : '없음')}
       </div>
       <div class="set-list">
@@ -904,20 +908,20 @@ function openSettings(page) {
       <div id="cat-rows" class="set-group">${data.categories.map(catRow).join('')}</div>
       <button type="button" class="add-row" data-action="add-cat">+ 예산 추가</button>`);
   } else if (page === 'out') {
-    sub('지출 분류', `
-      <p class="help">지출 분류입니다. '고정지출'은 기본 분류로 삭제할 수 없습니다. ≡를 끌어 순서를 변경할 수 있습니다.</p>
+    sub('지출 카테고리', `
+      <p class="help">지출 카테고리입니다. '고정지출'은 기본 카테고리로 삭제할 수 없습니다. ≡를 끌어 순서를 변경할 수 있습니다.</p>
       <div id="out-types" class="type-edits sort-list">${outTypesAll().map((t) => t.id === FIXED_TYPE ? fixedLockRow() : typeChipEdit(t)).join('')}</div>
-      <button type="button" class="add-row" data-action="add-type" data-list="out-types">+ 분류 추가</button>`);
+      <button type="button" class="add-row" data-action="add-type" data-list="out-types">+ 카테고리 추가</button>`);
   } else if (page === 'pay') {
     sub('결제수단', `
       <p class="help">카드나 계좌 이름을 등록합니다. ≡를 끌어 순서를 변경할 수 있습니다.</p>
       <div id="pay-list" class="type-edits sort-list">${data.pays.map(payEdit).join('')}</div>
       <button type="button" class="add-row" data-action="add-pay">+ 결제수단 추가</button>`);
   } else if (page === 'in') {
-    sub('수입 분류', `
-      <p class="help">수입 분류입니다. ≡를 끌어 순서를 변경할 수 있습니다.</p>
+    sub('수입 카테고리', `
+      <p class="help">수입 카테고리입니다. ≡를 끌어 순서를 변경할 수 있습니다.</p>
       <div id="in-types" class="type-edits sort-list">${data.inTypes.map(typeChipEdit).join('')}</div>
-      <button type="button" class="add-row" data-action="add-type" data-list="in-types">+ 분류 추가</button>`);
+      <button type="button" class="add-row" data-action="add-type" data-list="in-types">+ 카테고리 추가</button>`);
   } else if (page === 'theme') {
     const t = themeNow();
     sub('화면 모드', `
@@ -948,7 +952,7 @@ function submitEntry() {
   const date = String(fd.get('date') || '');
   const repeatNew = kind === 'out' && fd.get('repeat') === '1' && !String(fd.get('fixedId') || '');
   if (!amount && !repeatNew) { sheetError.textContent = '금액을 입력해 주세요.'; document.getElementById('f-amount').focus(); return false; }
-  if (!type) { sheetError.textContent = '분류를 선택해 주세요.'; return false; }
+  if (!type) { sheetError.textContent = '카테고리를 선택해 주세요.'; return false; }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { sheetError.textContent = '날짜를 선택해 주세요.'; return false; }
   const t = typeOf(type, kind);
   const c = catOf(cat);
@@ -1015,7 +1019,7 @@ function submitSettings() {
     readTypes.fixedAt = -1;
     outTypes = readTypes('out-types', data.outTypes);
     data.fixedIndex = readTypes.fixedAt;
-    if (!outTypes.length) { sheetError.textContent = '지출 분류는 1개 이상 필요합니다.'; return false; }
+    if (!outTypes.length) { sheetError.textContent = '지출 카테고리는 1개 이상 필요합니다.'; return false; }
   }
   if (sheetBody.querySelector('#pay-list')) {
     const pays = [];
@@ -1030,7 +1034,7 @@ function submitSettings() {
   }
   if (sheetBody.querySelector('#in-types')) {
     inTypes = readTypes('in-types', data.inTypes, 'job');
-    if (!inTypes.length) { sheetError.textContent = '수입 분류는 1개 이상 필요합니다.'; return false; }
+    if (!inTypes.length) { sheetError.textContent = '수입 카테고리는 1개 이상 필요합니다.'; return false; }
   }
   // 지운 예산·분류의 내역은 이름을 남겨 두고 그대로 보여 줘요
   for (const e of data.entries) {

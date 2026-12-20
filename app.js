@@ -510,10 +510,10 @@ function renderCalendar(p, list) {
   for (let n = 1; n <= days; n++) {
     const d = new Date(first.getFullYear(), first.getMonth(), n), key = ymd(d), v = sum[key];
     const wd = d.getDay();
-    const fmt = (x) => { const w = won(x); return `<span class="cal-v${w.length >= 9 ? ' xl' : ''}">${w}</span>`; };
+    const fmt = (x) => { const w = won(x); return `<span class="cal-v">${w}</span>`; };
     const label = `${n}일${v && v.in ? `, 들어온 돈 ${won(v.in)}원` : ''}${v && v.out ? `, 나간 돈 ${won(v.out)}원` : ''}`;
     cells.push(`<button type="button" class="cal-day${wd === 0 ? ' sun' : wd === 6 ? ' sat' : ''}${key === t ? ' today' : ''}${key === dayFilter ? ' on' : ''}" data-action="pick-day" data-day="${key}" aria-pressed="${key === dayFilter}" aria-label="${label}">
-      <span class="cal-n num">${n}</span>${v && v.in ? `<span class="num inc">${fmt(v.in)}</span>` : ''}${v && v.out ? `<span class="num out">${fmt(v.out)}</span>` : ''}</button>`);
+      <span class="cal-n num">${n}</span>${v && v.in ? `<span class="num inc${won(v.in).length >= 8 ? ' long' : ''}">${fmt(v.in)}</span>` : ''}${v && v.out ? `<span class="num out${won(v.out).length >= 8 ? ' long' : ''}">${fmt(v.out)}</span>` : ''}</button>`);
   }
   const tail = (7 - (cells.length % 7)) % 7;
   for (let i = 1; i <= tail; i++) cells.push(`<span class="cal-day out-month" aria-hidden="true"><span class="cal-n">${i}</span></span>`);

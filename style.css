@@ -292,3 +292,33 @@ button, input, textarea, select, legend, label { word-break: keep-all; overflow-
 .sheet-title .back[hidden] { display: none; }
 .sheet-actions[hidden] { display: none; }
 .seg.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.every-n .amount-wrap.day input { padding-right: 68px; }
+/* 달력 */
+.month-total .out, .cal .out { color: var(--over); }
+.month-total .net { padding-top: 10px; border-top: 1px solid var(--soft); font-size: 13px; }
+.month-total .net b { color: var(--ink); font-size: 15px; }
+.card.cal { padding: 14px 8px 10px; }
+.cal-week, .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-week { padding-bottom: 6px; font-size: 12px; color: var(--muted); text-align: center; }
+.cal-day { display: flex; flex-direction: column; align-items: center; gap: 1px; min-height: 58px; padding: 6px 1px 4px; border: none; border-radius: 12px; background: none; color: var(--ink); font: inherit; min-width: 0; overflow: hidden; }
+.cal-n { font-size: 14px; line-height: 1.2; margin-bottom: 2px; }
+.sun, .cal-day.sun .cal-n { color: var(--meet-dot); }
+.sat, .cal-day.sat .cal-n { color: var(--lecture-dot); }
+.cal-day.out-month { opacity: .32; }
+.cal-day.today { background: var(--soft); }
+.cal-day.today .cal-n { font-weight: 700; }
+.cal-day.on { background: var(--accent-tint); box-shadow: inset 0 0 0 1.5px var(--accent-text); }
+.cal-day > .num { display: block; max-width: 100%; letter-spacing: -0.06em; line-height: 1.25; }
+.cal-v { font-size: clamp(8.5px, 2.75vw, 11px); }
+.cal-v.xl { font-size: clamp(7px, 2.2vw, 9px); }
+.filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+/* 결제수단 */
+.chip-add { height: 40px; padding: 0 14px; border-radius: 20px; border: 1px dashed var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 14px; }
+.chip-add[hidden], .pay-new[hidden] { display: none; }
+.pay-new { display: flex; gap: 8px; margin-top: 8px; }
+.pay-new input { flex: 1; min-width: 0; height: 44px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); padding: 0 14px; font: inherit; font-size: 16px; color: var(--ink); }
+.pay-new input:focus { outline: none; border-color: var(--accent-text); box-shadow: 0 0 0 3px var(--accent-tint); }
+.pay-new .btn { flex-shrink: 0; height: 44px; }
+.type-edit.wide input { width: 9em; }
+.pay-sum { display: flex; flex-direction: column; gap: 4px; padding-top: 10px; border-top: 1px solid var(--soft); font-size: 13px; }
+.pay-sum .num { color: var(--over); }

@@ -1,5 +1,5 @@
 // 먼저 인터넷에서 받아 오고, 안 되면 저장해 둔 걸 보여 줘요
-const CACHE = 'gagyebu-v11';
+const CACHE = 'gagyebu-v12';
 self.addEventListener('install', (e) => { self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

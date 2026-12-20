@@ -39,7 +39,7 @@ function defaults() {
   const categories = DEFAULT_CATS.map(([name, budget]) => ({ id: uid(), name, budget }));
   const t = defaultTypes(categories);
   return {
-    v: 2, startDay: 1, categories, fixed: [], entries: [],
+    v: 2, startDay: 1, categories, fixed: [], entries: [], deleted: {}, setRev: 0,
     outTypes: t.out, inTypes: t.inc, typeBudget: t.typeBudget,
     last: { out: null, in: null }
   };
@@ -92,15 +92,18 @@ function normalize(d) {
       type: String(e.type || ''), typeName: String(e.typeName || ''),
       cat: String(e.cat || ''), catName: String(e.catName || ''),
       fixedId: e.fixedId ? String(e.fixedId) : '',
-      memo: String(e.memo || '').slice(0, 100), at: Number(e.at) || 0
-    })),
+      memo: String(e.memo || '').slice(0, 100), at: Number(e.at) || 0, u: Number(e.u) || 0
+    })).filter((e) => !(d.deleted && d.deleted[e.id])),
     outTypes, inTypes, typeBudget,
+    deleted: d.deleted && typeof d.deleted === 'object' ? { ...d.deleted } : {},
+    setRev: Number(d.setRev) || 0,
     last: { out: d.last && d.last.out ? String(d.last.out) : null, in: d.last && d.last.in ? String(d.last.in) : null }
   };
 }
 let data = load();
-function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(data)); }
+// silent: 서버에서 받은 걸 저장할 때는 다시 올리지 않아요
+function save(silent) {
+  try { localStorage.setItem(KEY, JSON.stringify(data)); if (!silent) window.dispatchEvent(new CustomEvent('budget-saved')); }
   catch (e) { const el = document.getElementById('sheet-error'); if (el) el.textContent = '저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.'; }
 }
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
@@ -184,12 +187,34 @@ let route = 'home';
 let viewStart = periodStartOf(today());
 let showAllTypes = false;
 
+const cloud = () => window.budgetCloud || { state: 'loading' };
+const LOCAL_KEY = 'budget:local'; // 로그인 없이 이 기기에서만 쓰기
 function render() {
-  route = location.hash === '#list' ? 'list' : 'home';
+  route = location.hash === '#list' ? 'list' : location.hash === '#login' ? 'login' : 'home';
+  const st = cloud().state;
+  if (st === 'signedOut' && !localStorage.getItem(LOCAL_KEY)) route = 'login';
+  if (route === 'login' && st === 'signedIn') route = 'home';
+  document.querySelector('.tabbar').hidden = route === 'login';
   document.querySelectorAll('.tabbar a').forEach((a) => {
     if (a.dataset.tab === route) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
-  app.innerHTML = route === 'list' ? renderList() : renderHome();
+  const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest('#login-form');
+  if (route === 'login' && typing) { const err = document.getElementById('login-error'); if (err) err.textContent = cloud().error || ''; return; }
+  app.innerHTML = route === 'list' ? renderList() : route === 'login' ? renderLogin() : renderHome();
+}
+
+function renderLogin() {
+  const c = cloud();
+  return `
+    <header class="head"><div><p>하루결 계정으로 로그인해요</p><h1>가계부</h1></div></header>
+    <form class="card login" id="login-form" novalidate>
+      <label class="field"><span>이메일</span><input name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required></label>
+      <label class="field"><span>비밀번호</span><input name="password" type="password" autocomplete="current-password" required></label>
+      <p id="login-error" class="form-error" aria-live="polite" aria-atomic="true">${esc(c.error || '')}</p>
+      <button class="btn primary" type="submit"${c.state === 'loading' ? ' disabled' : ''}>로그인</button>
+    </form>
+    <p class="muted center">로그인하면 폰·아이패드 어디서든 같은 기록을 볼 수 있어요.</p>
+    <button type="button" class="link-btn center" data-action="skip-login">로그인 없이 이 기기에서만 쓰기</button>`;
 }
 
 function renderFixed(p, list) {
@@ -449,7 +474,19 @@ function typeChipEdit(t) {
 }
 function openSettings(focus) {
   editing = null;
+  const c = cloud();
+  const account = c.state === 'signedIn'
+    ? `<div class="set-group">
+      <h3>계정</h3>
+      <div class="account"><span><b>${esc(c.email)}</b><small>${esc(c.sync || '')}</small></span><button type="button" class="btn ghost small" data-action="logout">로그아웃</button></div>
+    </div>`
+    : `<div class="set-group">
+      <h3>계정</h3>
+      <p class="help">로그인하지 않아서 이 기기에만 저장돼요.</p>
+      <button type="button" class="btn primary small" data-action="go-login">하루결 계정으로 로그인</button>
+    </div>`;
   openSheet('설정', `
+    ${account}
     <div class="set-group" id="set-budget">
       <h3>예산</h3>
       <p class="help">한 달에 쓸 돈을 나눠 두는 칸이에요. 홈에서 예산마다 남은 돈을 보여 줘요.</p>
@@ -526,8 +563,8 @@ function submitEntry() {
     typeName: t ? t.name : (editing ? editing.typeName : ''),
     catName: c ? c.name : (cat && editing ? editing.catName : '')
   };
-  if (editing) Object.assign(editing, fields);
-  else data.entries.push({ id: uid(), at: Date.now(), ...fields });
+  if (editing) Object.assign(editing, fields, { u: Date.now() });
+  else data.entries.push({ id: uid(), at: Date.now(), u: Date.now(), ...fields });
   if (type !== FIXED_TYPE) data.last[kind] = type;
   if (kind === 'out') data.typeBudget[type] = cat; // 다음에 이 분류를 고르면 같은 예산이 먼저 골라져요
   save();
@@ -594,6 +631,7 @@ function submitSettings() {
   }
   if (!(FIXED_TYPE in data.typeBudget)) data.typeBudget[FIXED_TYPE] = '';
   data.fixed = fixed;
+  data.setRev = Date.now();
   if (data.startDay !== start) { data.startDay = start; viewStart = periodStartOf(today()); }
   save();
   return true;
@@ -613,6 +651,7 @@ sheetDelete.addEventListener('click', () => {
     sheetDelete.textContent = '한 번 더 누르면 지워요';
     return;
   }
+  data.deleted[editing.id] = Date.now();
   data.entries = data.entries.filter((e) => e !== editing);
   save(); closeSheet(); render();
 });
@@ -642,6 +681,11 @@ sheet.addEventListener('click', (ev) => {
   else if (a === 'remove-fixed') { btn.closest('.fixed-edit').remove(); }
   else if (a === 'remove-type') { btn.closest('.type-edit').remove(); }
   else if (a === 'export') { exportData(); }
+  else if (a === 'go-login') { localStorage.removeItem(LOCAL_KEY); closeSheet(); location.hash = '#login'; render(); }
+  else if (a === 'logout') {
+    if (btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = '한 번 더 누르면 로그아웃'; return; }
+    localStorage.removeItem(LOCAL_KEY); closeSheet(); cloud().signOut && cloud().signOut();
+  }
   else if (a === 'import') { document.getElementById('import-file').click(); }
   else if (a === 'weple') { document.getElementById('weple-file').click(); }
   else if (a === 'weple-apply' && pendingWeple) {
@@ -649,7 +693,7 @@ sheet.addEventListener('click', (ev) => {
     showToast(`내역 ${n}개를 가져왔어요`);
   }
   else if (a === 'import-apply' && pendingImport) {
-    data = pendingImport; pendingImport = null; save(); closeSheet(); viewStart = periodStartOf(today()); render();
+    data = pendingImport; pendingImport = null; data.setRev = Date.now(); for (const e of data.entries) e.u = Date.now(); save(); closeSheet(); viewStart = periodStartOf(today()); render();
   }
 });
 sheet.addEventListener('close', () => { mode = null; editing = null; pendingImport = null; pendingWeple = null; });
@@ -681,6 +725,7 @@ app.addEventListener('click', (ev) => {
   if (!btn) return;
   const a = btn.dataset.action;
   if (a === 'settings') openSettings(btn.dataset.focus);
+  else if (a === 'skip-login') { localStorage.setItem(LOCAL_KEY, '1'); location.hash = '#home'; render(); }
   else if (a === 'toggle-types') { showAllTypes = !showAllTypes; render(); }
   else if (a === 'prev') { viewStart = shiftPeriod(viewStart, -1); render(); }
   else if (a === 'next') { viewStart = shiftPeriod(viewStart, 1); render(); }
@@ -688,6 +733,44 @@ app.addEventListener('click', (ev) => {
 document.getElementById('add-btn').addEventListener('click', () => { editing = null; openEntry(null, 'out'); });
 window.addEventListener('hashchange', () => { if (location.hash === '#list') viewStart = periodStartOf(today()); render(); window.scrollTo(0, 0); });
 window.addEventListener('storage', (ev) => { if (ev.key === KEY) { data = load(); render(); } });
+app.addEventListener('submit', (ev) => {
+  if (ev.target.id !== 'login-form') return;
+  ev.preventDefault();
+  const f = ev.target;
+  const email = f.email.value.trim(), password = f.password.value;
+  const err = document.getElementById('login-error');
+  if (!email || !password) { err.textContent = '이메일과 비밀번호를 적어 주세요.'; return; }
+  if (!window.budgetCloud) { err.textContent = '로그인 기능을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'; return; }
+  const b = f.querySelector('button[type=submit]'); b.disabled = true; b.textContent = '로그인 중…';
+  cloud().signIn(email, password).then((ok) => {
+    if (ok) { location.hash = '#home'; document.activeElement && document.activeElement.blur && document.activeElement.blur(); render(); }
+    else { b.disabled = false; b.textContent = '로그인'; err.textContent = cloud().error || '로그인하지 못했어요.'; }
+  });
+});
+window.addEventListener('budget-cloud', () => { if (!sheet.open) render(); else if (mode === 'settings') { const el = sheetBody.querySelector('.account small'); if (el) el.textContent = cloud().sync || ''; } });
+
+/* ---------- 동기화용 ---------- */
+// 서버 기록과 이 기기 기록 합치기: 내역은 더 나중에 고친 쪽, 지운 내역은 지운 채로, 설정은 더 나중에 고친 쪽
+function mergeData(remote, local) {
+  const r = normalize(remote) || defaults(), l = normalize(local) || defaults();
+  const deleted = { ...r.deleted, ...l.deleted };
+  const map = new Map();
+  r.entries.forEach((e) => map.set(e.id, e));
+  l.entries.forEach((e) => { const x = map.get(e.id); if (!x || (e.u || 0) >= (x.u || 0)) map.set(e.id, e); });
+  const base = (l.setRev || 0) >= (r.setRev || 0) ? l : r;
+  return {
+    ...base,
+    entries: [...map.values()].filter((e) => !deleted[e.id]),
+    deleted,
+    last: l.last,
+    setRev: Math.max(l.setRev || 0, r.setRev || 0)
+  };
+}
+window.budgetApp = {
+  get: () => JSON.parse(JSON.stringify(data)),
+  replace: (next) => { const n = normalize(next); if (!n) return; data = n; save(true); if (!sheet.open) render(); },
+  merge: mergeData
+};
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 
 /* ---------- 백업 ---------- */
@@ -786,8 +869,9 @@ function applyWeple(w) {
       t = { id: uid() + (i++), name: x.typeName, color: x.kind === 'in' ? 'job' : PALETTE[data.outTypes.length % PALETTE.length] };
       (x.kind === 'in' ? data.inTypes : data.outTypes).push(t);
     }
-    data.entries.push({ id: x.id, kind: x.kind, date: x.date, amount: x.amount, type: t.id, typeName: t.name, cat: '', catName: '', fixedId: '', memo: x.memo, at: 0 });
+    data.entries.push({ id: x.id, kind: x.kind, date: x.date, amount: x.amount, type: t.id, typeName: t.name, cat: '', catName: '', fixedId: '', memo: x.memo, at: 0, u: Date.now() });
   }
+  data.setRev = Date.now();
   return s.fresh.length;
 }
 const shortDate = (s) => { const d = parse(s); return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`; };

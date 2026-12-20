@@ -6,7 +6,10 @@
    기록은 이 기기의 브라우저(localStorage)에만 저장돼요. */
 
 const KEY = 'gagyebu.v1';
-const PALETTE = ['job', 'meet', 'lecture', 'otk', 'club', 'basic'];
+const PALETTE = ['meet', 'coral', 'amber', 'olive', 'job', 'club', 'sky', 'lecture', 'otk', 'plum', 'mocha', 'basic']; // 고를 수 있는 12색
+const AUTO = ['meet', 'lecture', 'job', 'amber', 'otk', 'club', 'coral', 'sky', 'olive', 'plum', 'mocha']; // 처음 넣는 색 (회색 빼고 돌아가며)
+const autoColor = (i) => AUTO[((i % AUTO.length) + AUTO.length) % AUTO.length];
+const COLOR_SET = 1; // 1: 카테고리·결제수단마다 다른 색 (혜준 님 2026-12-21)
 const WEEK = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
 const FIXED_TYPE = 'fixed'; // 늘 있는 '고정지출' 지출 분류
 const EVERY_MAX = 36; // 반복 주기: 1이면 매달, 12면 매년, 그 밖은 사용자화(N달마다)
@@ -57,11 +60,11 @@ function defaultTypes(cats) {
   const byName = Object.fromEntries(cats.map((c) => [c.name, c.id]));
   const typeBudget = { [FIXED_TYPE]: '' };
   const out = DEFAULT_OUT.map(([name, budget], i) => {
-    const t = { id: typeIdFor(name), name, color: PALETTE[i % PALETTE.length] };
+    const t = { id: typeIdFor(name), name, color: autoColor(i) };
     if (byName[budget]) typeBudget[t.id] = byName[budget];
     return t;
   });
-  const inc = DEFAULT_IN.map((name) => ({ id: inTypeIdFor(name), name, color: 'job' }));
+  const inc = DEFAULT_IN.map((name, i) => ({ id: inTypeIdFor(name), name, color: autoColor(i + 2) }));
   return { out, inc, typeBudget };
 }
 function defaults() {
@@ -89,7 +92,21 @@ function load() {
     return normalize(JSON.parse(raw)) || defaults();
   } catch (e) { return defaults(); }
 }
-function normalize(d) { const n = normalizeBase(d); return n ? migratePays(migrateNames(migrateTypes(n))) : n; }
+function normalize(d) { const n = normalizeBase(d); return n ? migrateColors(migratePays(migrateNames(migrateTypes(n)))) : n; }
+/* 카테고리·결제수단에 한 번, 순서대로 서로 다른 색을 넣어요 (회색으로 보이는 게 없게). 어느 기기에서 해도 같게 */
+function migrateColors(d) {
+  if ((d.colorSet || 0) >= COLOR_SET) return d;
+  const all = [...d.outTypes];
+  let at = d.fixedIndex;
+  if (!(at >= 0 && at <= all.length)) { const h = all.findIndex((t) => t.name === '의료·건강'); at = h < 0 ? all.length : h + 1; }
+  all.splice(at, 0, null);
+  let fixedColor = 'basic';
+  const outTypes = [];
+  all.forEach((t, i) => { if (t) outTypes.push({ ...t, color: autoColor(i) }); else fixedColor = autoColor(i); });
+  const inTypes = d.inTypes.map((t, i) => ({ ...t, color: autoColor(i + 2) }));
+  const pays = d.pays.map((x, i) => ({ ...x, color: autoColor(i + 1) }));
+  return { ...d, colorSet: COLOR_SET, outTypes, inTypes, pays, fixedColor, setRev: Math.max(d.setRev || 0, Date.now()) };
+}
 /* 위플에서 가져온 기록(id가 w로 시작)은 다 체크카드로 (혜준 님 2026-12-20). 한 번만, 어느 기기에서 해도 같게 */
 function migratePays(d) {
   if ((d.paySet || 0) >= 1) return d;
@@ -116,7 +133,7 @@ function normalizeBase(d) {
   const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
   const types = (list, color) => (Array.isArray(list) ? list : []).filter((t) => t && t.id && t.name && t.id !== FIXED_TYPE).map((t, i) => ({
     id: String(t.id), name: String(t.name).slice(0, 12),
-    color: PALETTE.includes(t.color) ? t.color : (color || PALETTE[i % PALETTE.length])
+    color: PALETTE.includes(t.color) ? t.color : (color || autoColor(i))
   }));
   const categories = d.categories.filter((c) => c && c.id && c.name).map((c) => ({
     id: String(c.id), name: String(c.name).slice(0, 20), budget: toInt(c.budget)
@@ -134,7 +151,8 @@ function normalizeBase(d) {
   if (!(FIXED_TYPE in typeBudget)) typeBudget[FIXED_TYPE] = '';
   return {
     v: 2,
-    typeSet: Number(d.typeSet) || 0, nameSet: Number(d.nameSet) || 0, paySet: Number(d.paySet) || 0,
+    typeSet: Number(d.typeSet) || 0, nameSet: Number(d.nameSet) || 0, paySet: Number(d.paySet) || 0, colorSet: Number(d.colorSet) || 0,
+    fixedColor: PALETTE.includes(d.fixedColor) ? d.fixedColor : 'basic', // '고정지출' 카테고리 색
     startDay: 1, // 한 달은 늘 1일부터 (혜준 님 2026-12-20)
     categories,
     // 반복 지출 (고정지출). start·end는 'YYYY-MM', 그 사이 달마다 day일에 저절로 적혀요
@@ -164,14 +182,14 @@ function normalizeBase(d) {
     deleted: d.deleted && typeof d.deleted === 'object' ? { ...d.deleted } : {},
     setRev: Number(d.setRev) || 0,
     // 결제수단: 혜준 님이 직접 만드는 카드·통장 이름
-    pays: (Array.isArray(d.pays) ? d.pays : []).filter((x) => x && x.id && x.name).map((x) => ({ id: String(x.id), name: String(x.name).slice(0, 20) })),
+    pays: (Array.isArray(d.pays) ? d.pays : []).filter((x) => x && x.id && x.name).map((x, i) => ({ id: String(x.id), name: String(x.name).slice(0, 20), color: PALETTE.includes(x.color) ? x.color : autoColor(i) })),
     last: { out: d.last && d.last.out ? String(d.last.out) : null, in: d.last && d.last.in ? String(d.last.in) : null,
       payOut: d.last && d.last.payOut ? String(d.last.payOut) : '', payIn: d.last && d.last.payIn ? String(d.last.payIn) : '' }
   };
 }
 let data = load();
 // 분류를 새 목록으로 바꾼 직후면 바로 저장해 둬요
-try { const raw = JSON.parse(localStorage.getItem(KEY) || 'null'); if (raw && ((raw.typeSet || 0) < TYPE_SET || (raw.nameSet || 0) < 1 || (raw.paySet || 0) < 1)) save(true); } catch (e) { /* 그냥 둬요 */ }
+try { const raw = JSON.parse(localStorage.getItem(KEY) || 'null'); if (raw && ((raw.typeSet || 0) < TYPE_SET || (raw.nameSet || 0) < 1 || (raw.paySet || 0) < 1 || (raw.colorSet || 0) < COLOR_SET)) save(true); } catch (e) { /* 그냥 둬요 */ }
 // silent: 서버에서 받은 걸 저장할 때는 다시 올리지 않아요
 function save(silent) {
   try { localStorage.setItem(KEY, JSON.stringify(data)); if (!silent) window.dispatchEvent(new CustomEvent('budget-saved')); }
@@ -201,13 +219,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 function entriesIn(p) { return data.entries.filter((e) => e.date >= p.from && e.date <= p.to); }
 function catOf(id) { return data.categories.find((c) => c.id === id); }
 function payOf(id) { return id ? data.pays.find((x) => x.id === id) : null; }
+function payColor(e) { const x = payOf(e.pay); return x ? x.color : 'basic'; }
 function payLabel(e) { const x = payOf(e.pay); return x ? x.name : (e.pay ? e.payName : ''); }
 // '고정지출'은 의료·건강 다음에 보여요 (혜준 님이 말한 순서)
 function outTypesAll() {
   const list = [...data.outTypes];
   let i = data.fixedIndex;
   if (!(i >= 0 && i <= list.length)) { const h = list.findIndex((t) => t.name === '의료·건강'); i = h < 0 ? list.length : h + 1; }
-  list.splice(i, 0, { id: FIXED_TYPE, name: '고정지출', color: 'basic' });
+  list.splice(i, 0, { id: FIXED_TYPE, name: '고정지출', color: data.fixedColor || 'basic' });
   return list;
 }
 /* 분류를 새 목록으로 한 번 바꿔요. 어느 기기에서 해도 같은 결과가 나오게 분류 id를 이름으로 만들어요.
@@ -224,7 +243,7 @@ function migrateOut(d) {
   const oldTypes = new Map(d.outTypes.map((t) => [t.id, t]));
   const outTypes = DEFAULT_OUT.map(([name], i) => {
     const same = d.outTypes.find((t) => t.name === name);
-    return { id: typeIdFor(name), name, color: same ? same.color : PALETTE[i % PALETTE.length] };
+    return { id: typeIdFor(name), name, color: same ? same.color : autoColor(i) };
   });
   const idOf = Object.fromEntries(outTypes.map((t) => [t.name, t.id]));
   const target = (name, memo) => { const m = mapOutName(name, memo); return idOf[m] ? m : '기타'; };
@@ -252,7 +271,7 @@ function migrateOut(d) {
 }
 function migrateIn(d) {
   const oldTypes = new Map(d.inTypes.map((t) => [t.id, t]));
-  const inTypes = DEFAULT_IN.map((name) => ({ id: inTypeIdFor(name), name, color: 'job' }));
+  const inTypes = DEFAULT_IN.map((name, i) => ({ id: inTypeIdFor(name), name, color: autoColor(i + 2) }));
   const idOf = Object.fromEntries(inTypes.map((t) => [t.name, t.id]));
   const target = (name) => IN_ALIAS[String(name || '').trim()] || '기타';
   const entries = d.entries.map((e) => {
@@ -391,7 +410,6 @@ function renderLogin() {
       <p id="login-error" class="form-error" aria-live="polite" aria-atomic="true">${esc(c.error || '')}</p>
       <button class="btn primary" type="submit"${c.state === 'loading' ? ' disabled' : ''}>로그인</button>
     </form>
-    <p class="muted center">로그인하면 여러 기기에서 같은 내역을 볼 수 있습니다.</p>
     <button type="button" class="link-btn center" data-action="skip-login">로그인 없이 사용</button>`;
 }
 
@@ -400,7 +418,7 @@ function renderFixed(p, list) {
   const head = `<div class="row"><h2 id="fx-h">고정지출</h2><button type="button" class="link-btn" data-action="add-repeat">추가</button></div>`;
   if (!items.length) {
     return `<section class="section" aria-labelledby="fx-h">${head}
-      <button type="button" class="empty empty-btn" data-action="add-repeat">등록된 고정지출이 없습니다.<br>추가하면 결제일마다 자동으로 기록됩니다.</button>
+      <button type="button" class="empty empty-btn" data-action="add-repeat">등록된 고정지출이 없습니다.</button>
     </section>`;
   }
   const m = monthOf(p);
@@ -484,7 +502,7 @@ function renderHome() {
 
     <section class="section" aria-labelledby="cat-h">
       <div class="row"><h2 id="cat-h">예산별 잔액</h2><button type="button" class="link-btn" data-action="settings" data-page="budget">예산 편집</button></div>
-      ${cats ? `<div class="card cats">${cats}</div>` : `<p class="empty">등록된 예산이 없습니다.<br>예산 편집에서 추가해 주세요.</p>`}
+      ${cats ? `<div class="card cats">${cats}</div>` : `<p class="empty">등록된 예산이 없습니다.</p>`}
     </section>
     ${renderFixed(p, s.list)}`;
 }
@@ -573,7 +591,7 @@ function renderList() {
   if (dayFilter && (dayFilter < p.from || dayFilter > p.to)) dayFilter = null;
   const list = dayFilter ? s.list.filter((e) => e.date === dayFilter) : s.list;
   const empty = dayFilter ? `<p class="empty">해당 날짜의 내역이 없습니다.</p>`
-    : `<p class="empty">${isNow ? '내역이 없습니다.<br>+ 버튼으로 추가해 주세요.' : '이 달의 내역이 없습니다.'}</p>`;
+    : `<p class="empty">${isNow ? '내역이 없습니다.' : '이 달의 내역이 없습니다.'}</p>`;
   return `
     ${monthHead(p, isNow, '가계부')}
     <section class="card month-total" aria-label="${esc(periodRange(p))} 수입과 지출">
@@ -591,14 +609,13 @@ function renderList() {
 }
 
 /* 통계: 지출 분류 / 수입 분류 / 결제수단을 원형 그래프로 */
-const RING = 8; // 그래프 색은 8가지까지, 그 뒤는 '그 밖'으로 묶어요
 function ringSvg(parts, total, label) {
   const R = 70, C = 2 * Math.PI * R;
   let at = 0;
   const gap = parts.length > 1 ? 2.5 : 0;
   const arcs = parts.map((x, i) => {
     const len = total ? (x.amount / total) * C : 0;
-    const seg = `<circle cx="90" cy="90" r="${R}" class="ring-seg" style="stroke:var(--r${x.ci})" stroke-dasharray="${Math.max(0, len - gap)} ${C}" stroke-dashoffset="${-at}"/>`;
+    const seg = `<circle cx="90" cy="90" r="${R}" class="ring-seg" style="stroke:var(--${x.color}-dot)" stroke-dasharray="${Math.max(0, len - gap)} ${C}" stroke-dashoffset="${-at}"/>`;
     at += len; return seg;
   }).join('');
   return `<div class="ring-wrap"><svg viewBox="0 0 180 180" class="ring" role="img" aria-label="${esc(label)} 원형 그래프">
@@ -615,12 +632,10 @@ function renderStats() {
   const pick = kind === 'in' ? s.list.filter((e) => e.kind === 'in') : s.list.filter((e) => e.kind === 'out');
   const keyOf = (e) => (kind === 'pay' ? (payLabel(e) || '미지정') : typeLabel(e).name);
   const by = new Map();
-  for (const e of pick) { const k = keyOf(e); const v = by.get(k) || { amount: 0, n: 0, color: typeLabel(e).color }; v.amount += e.amount; v.n++; by.set(k, v); }
+  for (const e of pick) { const k = keyOf(e); const v = by.get(k) || { amount: 0, n: 0, color: kind === 'pay' ? payColor(e) : typeLabel(e).color }; v.amount += e.amount; v.n++; by.set(k, v); }
   const rows = [...by.entries()].map(([name, v]) => ({ name, ...v })).sort((a, b) => b.amount - a.amount);
   const total = rows.reduce((a, r) => a + r.amount, 0);
-  rows.forEach((r, i) => { r.ci = i < RING - 1 || rows.length === RING ? i + 1 : RING; });
-  const parts = [];
-  for (const r of rows) { const last = parts[parts.length - 1]; if (r.ci === RING && last && last.ci === RING) last.amount += r.amount; else parts.push({ ci: r.ci, amount: r.amount }); }
+  const parts = rows.map((r) => ({ color: r.color, amount: r.amount })); // 카테고리마다 고른 색
   if (typeFilter && !by.has(typeFilter)) typeFilter = null;
   const label = kind === 'in' ? '수입' : '지출';
   const title = kind === 'in' ? '수입 내역' : kind === 'pay' ? '결제수단별 지출' : '지출 내역';
@@ -632,7 +647,7 @@ function renderStats() {
   const listRows = rows.map((r) => {
     const pc = total ? ((r.amount / total) * 100).toFixed(1) : '0.0';
     return `<button type="button" class="stat-row${typeFilter === r.name ? ' on' : ''}" data-action="filter-type" data-name="${esc(r.name)}" aria-pressed="${typeFilter === r.name}" aria-label="${esc(r.name)} ${won(r.amount)}원 ${pc}퍼센트, 눌러서 ${typeFilter === r.name ? '전체 보기' : '이 항목만 보기'}">
-      <i class="dot" style="background:var(--r${r.ci})"></i><span class="stat-name">${esc(r.name)}</span><span class="muted num">${pc}%</span><b class="num">${won(r.amount)}원</b></button>`;
+      <i class="dot" style="background:var(--${r.color}-dot)"></i><span class="stat-name">${esc(r.name)}</span><span class="muted num">${pc}%</span><b class="num">${won(r.amount)}원</b></button>`;
   }).join('');
   const shown = typeFilter ? pick.filter((e) => keyOf(e) === typeFilter) : [];
   return `
@@ -693,7 +708,7 @@ function openEntry(id, kind, opts = {}) {
     : pre ? { amount: pre.amount ? won(pre.amount) : '', date: pre.date, name: pre.name || '', memo: pre.memo || '' } : { amount: '', date: ymd(today()), name: '', memo: '' });
   const sameKind = e && e.kind === k;
   const selType = sameKind ? e.type : pre ? pre.type : (typeOf(data.last[k], k) ? data.last[k] : (types[0] && types[0].id));
-  let typeChips = types.map((t) => `<label><input type="radio" name="type" value="${esc(t.id)}"${t.id === selType ? ' checked' : ''}><span>${esc(t.name)}</span></label>`).join('');
+  let typeChips = types.map((t) => `<label><input type="radio" name="type" value="${esc(t.id)}"${t.id === selType ? ' checked' : ''}><span><i class="cdot c-${t.color}"></i>${esc(t.name)}</span></label>`).join('');
   if (sameKind && e.type && !typeOf(e.type, k)) typeChips += `<label><input type="radio" name="type" value="${esc(e.type)}" checked><span>${esc(e.typeName || '기타')}</span></label>`;
 
   let selCat;
@@ -715,7 +730,7 @@ function openEntry(id, kind, opts = {}) {
   const repOn = repLocked || !!(opts.keep ? opts.keep.repeat : (pre && pre.repeat));
   const keepEvery = opts.keep && Number(opts.keep.every) > 0 ? Number(opts.keep.every) : 1;
   const repeatHtml = k !== 'out' ? '' : rule
-    ? `<p class="rep-note">${cycleText(rule)} ·&nbsp;반복 지출입니다. <button type="button" class="link-btn inline" data-action="open-rule" data-id="${esc(rule.id)}">반복 편집</button></p>`
+    ? `<p class="rep-note">${cycleText(rule)} <button type="button" class="link-btn inline" data-action="open-rule" data-id="${esc(rule.id)}">반복 편집</button></p>`
     : `<div class="field rep${repLocked ? ' locked' : ''}">
         <span>반복</span>
         <div class="seg mini" role="group" aria-label="반복">
@@ -729,7 +744,6 @@ function openEntry(id, kind, opts = {}) {
             <label class="field"><span>종료 월 <small>선택</small></span><input name="end" type="month" value="${esc(opts.keep ? opts.keep.end || '' : '')}"></label>
           </div>
           ${cycleCustom(keepEvery)}
-          <p class="help">선택한 날짜부터 주기마다 같은 날 자동으로 기록됩니다. 금액을 비워 두면 ?원으로 표시되며, 결제일에 홈의 고정지출에서 금액을 입력하면 됩니다.</p>
         </div>
       </div>`;
 
@@ -764,7 +778,7 @@ function openRule(id) {
   editing = null; editingRule = f;
   const types = outTypesAll();
   const selType = typeOf(f.type, 'out') ? f.type : FIXED_TYPE;
-  const typeChips = types.map((t) => `<label><input type="radio" name="type" value="${esc(t.id)}"${t.id === selType ? ' checked' : ''}><span>${esc(t.name)}</span></label>`).join('');
+  const typeChips = types.map((t) => `<label><input type="radio" name="type" value="${esc(t.id)}"${t.id === selType ? ' checked' : ''}><span><i class="cdot c-${t.color}"></i>${esc(t.name)}</span></label>`).join('');
   const selCat = catOf(f.cat) ? f.cat : '';
   const catChips = data.categories.map((c) => `<label><input type="radio" name="cat" value="${esc(c.id)}"${c.id === selCat ? ' checked' : ''}><span>${esc(c.name)}</span></label>`).join('')
     + `<label><input type="radio" name="cat" value=""${selCat ? '' : ' checked'}><span>선택 안 함</span></label>`;
@@ -786,11 +800,9 @@ function openRule(id) {
     </div>
     ${cycleCustom(f.every)}
     <label class="field"><span>종료 월 <small>선택</small></span><input name="end" type="month" value="${esc(f.end || '')}"></label>
-    <p class="help">${esc(f.start.slice(0, 4))}년 ${esc(monthName(f.start))} 시작 · 주기는 시작 월 기준입니다.</p>
     <fieldset class="field"><legend>카테고리</legend><div class="opt-grid">${typeChips}</div></fieldset>
     <fieldset class="field"><legend>예산</legend><div class="opt-grid">${catChips}</div></fieldset>
     <fieldset class="field"><legend>결제수단</legend>${payChips(payOf(f.pay) ? f.pay : '')}</fieldset>
-    <p class="help">금액을 비워 두면 ?원으로 표시되며, 결제일에 그 달 금액을 입력하면 됩니다. 변경 내용은 다음 기록부터 적용됩니다. 종료 월을 지정하면 그 이후의 기록은 삭제됩니다.</p>
 `, 'rule');
 }
 function submitRule() {
@@ -825,7 +837,7 @@ function dropAfter(fid, endM) {
 // 결제수단 고르기 칩 + 새로 추가
 function payChips(sel, extra) {
   if (!extra && !payOf(sel) && sel !== null) sel = data.pays[0] ? data.pays[0].id : ''; // 안 고르면 첫 결제수단
-  let html = data.pays.map((x) => `<label><input type="radio" name="pay" value="${esc(x.id)}"${x.id === sel ? ' checked' : ''}><span>${esc(x.name)}</span></label>`).join('');
+  let html = data.pays.map((x) => `<label><input type="radio" name="pay" value="${esc(x.id)}"${x.id === sel ? ' checked' : ''}><span><i class="cdot c-${x.color}"></i>${esc(x.name)}</span></label>`).join('');
   if (extra) html += extra;
   html += `<button type="button" class="chip-add" data-action="pay-new">+ 추가</button>`;
   return `<div class="opt-grid" id="pay-chips">${html}</div>
@@ -837,7 +849,7 @@ function readPay(fd) {
   if (nn) {
     const same = data.pays.find((x) => x.name === nn);
     if (same) return same.id;
-    const x = { id: uid(), name: nn }; data.pays.push(x); data.setRev = Date.now(); return x.id;
+    const x = { id: uid(), name: nn, color: autoColor(data.pays.length + 1) }; data.pays.push(x); data.setRev = Date.now(); return x.id;
   }
   return String(fd.get('pay') || '');
 }
@@ -849,14 +861,30 @@ function catRow(c) {
     <button type="button" class="x" data-action="remove-row" aria-label="이 예산 지우기">${ICON.x}</button>
   </div>`;
 }
-function payEdit(x) {
-  return `<span class="type-edit" data-sort-item data-id="${x ? esc(x.id) : ''}"><button type="button" class="grip" aria-label="끌어서 순서 변경"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button><input type="text" data-k="name" maxlength="20" placeholder="예: 신한카드" aria-label="결제수단 이름" value="${x ? esc(x.name) : ''}"><button type="button" class="x" data-action="remove-type" aria-label="이 결제수단 지우기">${ICON.x}</button></span>`;
+function payEdit(x, n) {
+  const col = x ? x.color : autoColor((n || 0) + 1);
+  return `<span class="type-edit" data-sort-item data-id="${x ? esc(x.id) : ''}" data-color="${col}"><button type="button" class="grip" aria-label="끌어서 순서 변경"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button><button type="button" class="swatch c-${col}" data-action="pick-color" aria-label="색상 선택" aria-expanded="false"><i></i></button><input type="text" data-k="name" maxlength="20" placeholder="예: 신한카드" aria-label="결제수단 이름" value="${x ? esc(x.name) : ''}"><button type="button" class="x" data-action="remove-type" aria-label="이 결제수단 지우기">${ICON.x}</button></span>`;
 }
 function fixedLockRow() {
-  return `<span class="type-edit lock" data-sort-item data-id="${FIXED_TYPE}"><button type="button" class="grip" aria-label="끌어서 순서 변경"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button><input type="text" value="고정지출" aria-label="고정지출 (기본 카테고리)" disabled><small>기본 카테고리</small></span>`;
+  const col = data.fixedColor || 'basic';
+  return `<span class="type-edit lock" data-sort-item data-id="${FIXED_TYPE}" data-color="${col}"><button type="button" class="grip" aria-label="끌어서 순서 변경"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button><button type="button" class="swatch c-${col}" data-action="pick-color" aria-label="색상 선택" aria-expanded="false"><i></i></button><input type="text" value="고정지출" aria-label="고정지출 (기본 카테고리)" disabled><small>기본 카테고리</small></span>`;
 }
-function typeChipEdit(t) {
-  return `<span class="type-edit" data-sort-item data-id="${t ? esc(t.id) : ''}"><button type="button" class="grip" aria-label="끌어서 순서 변경"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button><input type="text" data-k="name" maxlength="12" placeholder="새 카테고리" aria-label="카테고리 이름" value="${t ? esc(t.name) : ''}"><button type="button" class="x" data-action="remove-type" aria-label="이 카테고리 삭제">${ICON.x}</button></span>`;
+function typeChipEdit(t, n) {
+  const col = t ? t.color : autoColor(n || 0);
+  return `<span class="type-edit" data-sort-item data-id="${t ? esc(t.id) : ''}" data-color="${col}"><button type="button" class="grip" aria-label="끌어서 순서 변경"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button><button type="button" class="swatch c-${col}" data-action="pick-color" aria-label="색상 선택" aria-expanded="false"><i></i></button><input type="text" data-k="name" maxlength="12" placeholder="새 카테고리" aria-label="카테고리 이름" value="${t ? esc(t.name) : ''}"><button type="button" class="x" data-action="remove-type" aria-label="이 카테고리 삭제">${ICON.x}</button></span>`;
+}
+/* 색 고르기: 동그라미를 누르면 그 줄 아래에 12색이 펼쳐져요 */
+const COLOR_NAMES = { meet: '로즈', coral: '코랄', amber: '머스터드', olive: '올리브', job: '그린', club: '틸', sky: '스카이', lecture: '블루', otk: '퍼플', plum: '플럼', mocha: '브라운', basic: '그레이' };
+function togglePalette(item) {
+  const open = sheetBody.querySelector('.palette');
+  const was = sheetBody.querySelector('.type-edit.picking');
+  if (open) open.remove();
+  if (was) { was.classList.remove('picking'); was.querySelector('.swatch')?.setAttribute('aria-expanded', 'false'); }
+  if (!item || item === was) return;
+  item.classList.add('picking');
+  item.querySelector('.swatch').setAttribute('aria-expanded', 'true');
+  const cur = item.dataset.color;
+  item.insertAdjacentHTML('afterend', `<div class="palette" role="group" aria-label="색상">${PALETTE.map((k) => `<button type="button" class="swatch c-${k}" data-action="set-color" data-color="${k}" aria-label="${COLOR_NAMES[k]}" aria-pressed="${k === cur}"><i></i></button>`).join('')}</div>`);
 }
 /* 설정: 첫 화면은 목록, 누르면 칸마다 따로 열려요 */
 const THEME_KEY = 'budget:theme';
@@ -896,39 +924,31 @@ function openSettings(page) {
   const sub = (title, html, opt = {}) => openSheet(title, html, 'settings', { back: true, page, ...opt });
   if (page === 'account') {
     sub('계정', c.state === 'signedIn'
-      ? `<div class="account"><span><b>${esc(c.email)}</b><small>${esc(c.sync || '')}</small></span><button type="button" class="btn ghost small" data-action="logout">로그아웃</button></div>
-         <p class="help">하루결 계정으로 로그인되어 있으며, 여러 기기에서 내역이 동기화됩니다.</p>`
-      : `<p class="help">로그인하지 않아 이 기기에만 저장됩니다.</p>
-         <button type="button" class="btn primary small" data-action="go-login">하루결 계정으로 로그인</button>`, { noActions: true });
+      ? `<div class="account"><span><b>${esc(c.email)}</b><small>${esc(c.sync || '')}</small></span><button type="button" class="btn ghost small" data-action="logout">로그아웃</button></div>`
+      : `<button type="button" class="btn primary small" data-action="go-login">하루결 계정으로 로그인</button>`, { noActions: true });
   } else if (page === 'budget') {
     sub('예산', `
-      <p class="help">월 예산을 항목별로 나누어 관리합니다. ≡를 끌어 순서를 변경할 수 있습니다.</p>
       <div class="edit-head" aria-hidden="true"><span></span><span>이름</span><span>한 달 예산</span></div>
       <div id="cat-rows" class="set-group">${data.categories.map(catRow).join('')}</div>
       <button type="button" class="add-row" data-action="add-cat">+ 예산 추가</button>`);
   } else if (page === 'out') {
     sub('지출 카테고리', `
-      <p class="help">지출 카테고리입니다. '고정지출'은 기본 카테고리로 삭제할 수 없습니다. ≡를 끌어 순서를 변경할 수 있습니다.</p>
       <div id="out-types" class="type-edits sort-list">${outTypesAll().map((t) => t.id === FIXED_TYPE ? fixedLockRow() : typeChipEdit(t)).join('')}</div>
       <button type="button" class="add-row" data-action="add-type" data-list="out-types">+ 카테고리 추가</button>`);
   } else if (page === 'pay') {
     sub('결제수단', `
-      <p class="help">카드나 계좌 이름을 등록합니다. ≡를 끌어 순서를 변경할 수 있습니다.</p>
-      <div id="pay-list" class="type-edits sort-list">${data.pays.map(payEdit).join('')}</div>
+      <div id="pay-list" class="type-edits sort-list">${data.pays.map((x) => payEdit(x)).join('')}</div>
       <button type="button" class="add-row" data-action="add-pay">+ 결제수단 추가</button>`);
   } else if (page === 'in') {
     sub('수입 카테고리', `
-      <p class="help">수입 카테고리입니다. ≡를 끌어 순서를 변경할 수 있습니다.</p>
-      <div id="in-types" class="type-edits sort-list">${data.inTypes.map(typeChipEdit).join('')}</div>
+      <div id="in-types" class="type-edits sort-list">${data.inTypes.map((t) => typeChipEdit(t)).join('')}</div>
       <button type="button" class="add-row" data-action="add-type" data-list="in-types">+ 카테고리 추가</button>`);
   } else if (page === 'theme') {
     const t = themeNow();
     sub('화면 모드', `
-      <div class="seg three" role="group" aria-label="화면 모드">${THEMES.map(([k, label]) => `<button type="button" data-action="theme" data-theme="${k}" aria-pressed="${k === t}">${label}</button>`).join('')}</div>
-      <p class="help">시스템 설정을 고르면 기기 설정에 맞춰 바뀝니다. 이 기기에만 적용됩니다.</p>`, { noActions: true });
+      <div class="seg three" role="group" aria-label="화면 모드">${THEMES.map(([k, label]) => `<button type="button" data-action="theme" data-theme="${k}" aria-pressed="${k === t}">${label}</button>`).join('')}</div>`, { noActions: true });
   } else if (page === 'backup') {
     sub('백업', `
-      <p class="help">로그인하면 서버에도 저장됩니다. 파일로 따로 보관할 수도 있습니다.</p>
       <div class="backup">
         <button type="button" class="btn ghost small" data-action="export">내보내기</button>
         <button type="button" class="btn ghost small" data-action="import">가져오기</button>
@@ -992,11 +1012,12 @@ function readTypes(listId, old, color) {
   const out = [];
   let i = 0;
   for (const el of sheetBody.querySelectorAll(`#${listId} .type-edit`)) {
-    if (el.dataset.id === FIXED_TYPE) { readTypes.fixedAt = out.length; continue; }
+    const picked = PALETTE.includes(el.dataset.color) ? el.dataset.color : '';
+    if (el.dataset.id === FIXED_TYPE) { readTypes.fixedAt = out.length; if (picked) data.fixedColor = picked; continue; }
     const name = el.querySelector('input').value.trim();
     if (!name) continue;
     const prev = old.find((t) => t.id === el.dataset.id);
-    out.push({ id: prev ? prev.id : uid(), name, color: prev ? prev.color : (color || PALETTE[(old.length + i++) % PALETTE.length]) });
+    out.push({ id: prev ? prev.id : uid(), name, color: picked || (prev ? prev.color : (color || autoColor(old.length + i++))) });
   }
   return out;
 }
@@ -1026,13 +1047,14 @@ function submitSettings() {
       const name = el.querySelector('input').value.trim().slice(0, 20);
       if (!name) continue;
       const prev = payOf(el.dataset.id);
-      pays.push({ id: prev ? prev.id : uid(), name });
+      const picked = PALETTE.includes(el.dataset.color) ? el.dataset.color : '';
+      pays.push({ id: prev ? prev.id : uid(), name, color: picked || (prev ? prev.color : autoColor(pays.length + 1)) });
     }
     for (const e of data.entries) { const x = payOf(e.pay); if (x) e.payName = x.name; } // 지운 결제수단도 이름은 남겨요
     data.pays = pays;
   }
   if (sheetBody.querySelector('#in-types')) {
-    inTypes = readTypes('in-types', data.inTypes, 'job');
+    inTypes = readTypes('in-types', data.inTypes);
     if (!inTypes.length) { sheetError.textContent = '수입 카테고리는 1개 이상 필요합니다.'; return false; }
   }
   // 지운 예산·분류의 내역은 이름을 남겨 두고 그대로 보여 줘요
@@ -1116,10 +1138,16 @@ sheet.addEventListener('click', (ev) => {
     if (!f.amount) setTimeout(() => document.getElementById('f-amount')?.focus(), 60);
   }
   else if (a === 'add-cat') { document.getElementById('cat-rows').insertAdjacentHTML('beforeend', catRow(null)); document.querySelector('#cat-rows .edit-row:last-child input').focus(); }
-  else if (a === 'add-type') { const list = document.getElementById(btn.dataset.list); list.insertAdjacentHTML('beforeend', typeChipEdit(null)); list.lastElementChild.querySelector('input').focus(); }
+  else if (a === 'add-type') { const list = document.getElementById(btn.dataset.list); list.insertAdjacentHTML('beforeend', typeChipEdit(null, list.querySelectorAll('.type-edit').length + (btn.dataset.list === 'in-types' ? 2 : 0))); list.lastElementChild.querySelector('input').focus(); }
   else if (a === 'remove-row') { btn.closest('.edit-row').remove(); }
-  else if (a === 'remove-type') { btn.closest('.type-edit').remove(); }
-  else if (a === 'add-pay') { const list = document.getElementById('pay-list'); list.insertAdjacentHTML('beforeend', payEdit(null)); list.lastElementChild.querySelector('input').focus(); }
+  else if (a === 'remove-type') { sheetBody.querySelector('.palette')?.remove(); btn.closest('.type-edit').remove(); }
+  else if (a === 'pick-color') { togglePalette(btn.closest('.type-edit')); }
+  else if (a === 'set-color') {
+    const item = sheetBody.querySelector('.type-edit.picking');
+    if (item) { const k = btn.dataset.color; item.dataset.color = k; item.querySelector('.swatch').className = `swatch c-${k}`; }
+    togglePalette(null);
+  }
+  else if (a === 'add-pay') { const list = document.getElementById('pay-list'); list.insertAdjacentHTML('beforeend', payEdit(null, list.querySelectorAll('.type-edit').length)); list.lastElementChild.querySelector('input').focus(); }
   else if (a === 'pay-new') { const box = sheetBody.querySelector('.pay-new'); box.hidden = false; btn.hidden = true; box.querySelector('input').focus(); }
   else if (a === 'pay-new-cancel') { const box = sheetBody.querySelector('.pay-new'); box.querySelector('input').value = ''; box.hidden = true; sheetBody.querySelector('[data-action=pay-new]').hidden = false; }
   else if (a === 'export') { exportData(); }
@@ -1137,6 +1165,7 @@ sheet.addEventListener('click', (ev) => {
 sheet.addEventListener('pointerdown', (ev) => {
   const grip = ev.target.closest('.grip');
   if (!grip) return;
+  if (sheetBody.querySelector('.palette')) togglePalette(null); // 끌기 전에 색 고르기는 닫아요
   const row = grip.closest('[data-sort-item]'), list = row && row.parentElement;
   if (!list) return;
   ev.preventDefault();

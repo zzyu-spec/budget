@@ -16,6 +16,12 @@
   --otk-bg: #EAE2F3; --otk-fg: #542A7A; --otk-dot: #7B4BA8;
   --club-bg: #DCEDF0; --club-fg: #13515C; --club-dot: #2A8494;
   --basic-bg: #E8E9EE; --basic-fg: #3D4053; --basic-dot: #7A7D92;
+  --plum-bg: #F1E2EA; --plum-fg: #6E1F3E; --plum-dot: #8A2E55;
+  --coral-bg: #FBE4DA; --coral-fg: #8A3415; --coral-dot: #D0643A;
+  --amber-bg: #F6EAD0; --amber-fg: #6E4A0C; --amber-dot: #C98A2B;
+  --olive-bg: #E8EED5; --olive-fg: #435212; --olive-dot: #7E9433;
+  --sky-bg: #DCEDF8; --sky-fg: #144D6E; --sky-dot: #3A93C6;
+  --mocha-bg: #EEE4DC; --mocha-fg: #5C3F2C; --mocha-dot: #9A7258;
   --r1: #6E1F3E; --r2: #3A5694; --r3: #2C8A67; --r4: #C98A2B; --r5: #7B4BA8; --r6: #2A8494; --r7: #B0335E; --r8: #A6A8B8;
   color-scheme: light;
 }
@@ -31,6 +37,12 @@
     --otk-bg: #2D2244; --otk-fg: #CBB0F2; --otk-dot: #9C78DB;
     --club-bg: #17323A; --club-fg: #8DD3E0; --club-dot: #4AAFC2;
     --basic-bg: #232838; --basic-fg: #C6C8D6; --basic-dot: #8D90A6;
+    --plum-bg: #36202E; --plum-fg: #E7A9C9; --plum-dot: #C8739F;
+    --coral-bg: #3B2219; --coral-fg: #F2B39A; --coral-dot: #E0805B;
+    --amber-bg: #352A16; --amber-fg: #EBC57E; --amber-dot: #D9A54A;
+    --olive-bg: #262D17; --olive-fg: #C3D58C; --olive-dot: #9AB352;
+    --sky-bg: #172E3D; --sky-fg: #94CDEE; --sky-dot: #5CAEDB;
+    --mocha-bg: #2E241E; --mocha-fg: #D8BBA6; --mocha-dot: #B08C73;
     --r1: #D98CB4; --r2: #7FA2E8; --r3: #5CC49A; --r4: #E2B05C; --r5: #B08BE6; --r6: #5BC0D3; --r7: #F08BA8; --r8: #5E6278;
     color-scheme: dark;
 }
@@ -46,6 +58,12 @@
     --otk-bg: #2D2244; --otk-fg: #CBB0F2; --otk-dot: #9C78DB;
     --club-bg: #17323A; --club-fg: #8DD3E0; --club-dot: #4AAFC2;
     --basic-bg: #232838; --basic-fg: #C6C8D6; --basic-dot: #8D90A6;
+    --plum-bg: #36202E; --plum-fg: #E7A9C9; --plum-dot: #C8739F;
+    --coral-bg: #3B2219; --coral-fg: #F2B39A; --coral-dot: #E0805B;
+    --amber-bg: #352A16; --amber-fg: #EBC57E; --amber-dot: #D9A54A;
+    --olive-bg: #262D17; --olive-fg: #C3D58C; --olive-dot: #9AB352;
+    --sky-bg: #172E3D; --sky-fg: #94CDEE; --sky-dot: #5CAEDB;
+    --mocha-bg: #2E241E; --mocha-fg: #D8BBA6; --mocha-dot: #B08C73;
     --r1: #D98CB4; --r2: #7FA2E8; --r3: #5CC49A; --r4: #E2B05C; --r5: #B08BE6; --r6: #5BC0D3; --r7: #F08BA8; --r8: #5E6278;
     color-scheme: dark;
   }
@@ -161,6 +179,12 @@ h2 { margin: 0; font-size: 16px; font-weight: 700; }
 .c-otk { --cbg: var(--otk-bg); --cfg: var(--otk-fg); --cdot: var(--otk-dot); }
 .c-club { --cbg: var(--club-bg); --cfg: var(--club-fg); --cdot: var(--club-dot); }
 .c-basic { --cbg: var(--basic-bg); --cfg: var(--basic-fg); --cdot: var(--basic-dot); }
+.c-plum { --cbg: var(--plum-bg); --cfg: var(--plum-fg); --cdot: var(--plum-dot); }
+.c-coral { --cbg: var(--coral-bg); --cfg: var(--coral-fg); --cdot: var(--coral-dot); }
+.c-amber { --cbg: var(--amber-bg); --cfg: var(--amber-fg); --cdot: var(--amber-dot); }
+.c-olive { --cbg: var(--olive-bg); --cfg: var(--olive-fg); --cdot: var(--olive-dot); }
+.c-sky { --cbg: var(--sky-bg); --cfg: var(--sky-fg); --cdot: var(--sky-dot); }
+.c-mocha { --cbg: var(--mocha-bg); --cfg: var(--mocha-fg); --cdot: var(--mocha-dot); }
 
 /* tabbar */
 .tabbar {
@@ -196,7 +220,7 @@ fieldset.field { border: none; margin: 0; padding: 0; min-width: 0; }
 .amount-wrap input { height: 40px; font-size: 17px; font-weight: 700; padding-right: 30px; }
 .amount-wrap span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 16px; font-weight: 700; color: var(--muted); }
 .field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.opt-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.opt-grid { display: flex; flex-wrap: wrap; gap: 5px; }
 .opt-grid label { position: relative; }
 .opt-grid input { position: absolute; opacity: 0; inset: 0; margin: 0; }
 .opt-grid label > span { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 17px; border: 1px solid var(--line); font-size: 14px; }
@@ -337,7 +361,6 @@ button, input, textarea, select, legend, label { word-break: keep-all; overflow-
 .edit-row[data-sort-item] { border-radius: 14px; }
 /* 고정지출은 늘 반복: 켜고 끄는 버튼은 숨겨요 */
 .rep.locked > .seg { display: none; }
-.rep.locked > span::after { content: ' · 고정지출은 자동 반복'; color: var(--muted); font-size: 12px; }
 /* 맨 왼쪽·오른쪽 칸의 긴 금액은 달력 밖으로 나가지 않게 안쪽으로 붙여요 */
 .cal-grid > :nth-child(7n+1) > .num.long { align-self: flex-start; }
 .cal-grid > :nth-child(7n) > .num.long { align-self: flex-end; }
@@ -370,3 +393,14 @@ button, input, textarea, select, legend, label { word-break: keep-all; overflow-
 .name-amt .amount-wrap input { text-align: right; padding-left: 10px; }
 .sheet-head .icon-btn { width: 36px; height: 36px; border-radius: 18px; }
 .field[hidden] { display: none; }
+/* 카테고리 색 */
+.opt-grid .cdot { width: 6px; height: 6px; border-radius: 3px; background: var(--cdot); margin-right: 4px; flex-shrink: 0; }
+.opt-grid label > span:has(.cdot) { padding: 0 10px 0 9px; }
+.swatch { width: 34px; height: 34px; padding: 0; border: none; background: none; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.swatch i { width: 18px; height: 18px; border-radius: 9px; background: var(--cdot); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.06); }
+.type-edit .swatch { margin-left: -2px; margin-right: 4px; }
+.palette { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 6px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.palette .swatch { width: 100%; height: 38px; border-radius: 10px; }
+.palette .swatch i { width: 22px; height: 22px; border-radius: 11px; }
+.palette .swatch[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--ink); }
+.type-edit.picking { border-color: var(--accent-text); }

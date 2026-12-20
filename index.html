@@ -9,21 +9,23 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="가계부">
-<link rel="manifest" href="manifest.json?v=14">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=14">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=14">
+<link rel="manifest" href="manifest.json?v=16">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=16">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=16">
 <title>가계부</title>
 <meta name="claude:search" content="월급날 항목별로 예산을 나눠 두고 남은 돈만 보는 심플한 가계부 웹앱이에요. 쓴 돈을 적으면 항목별 남은 돈과 하루에 쓸 수 있는 돈을 보여 줘요. 흰 카드와 플럼 색 포인트, 라이트·다크 화면을 지원해요. 예산 관리, 용돈 기입장, 지출 기록 앱과 비슷해요.">
 <script>try { var t = localStorage.getItem('budget:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <main id="app"></main>
 
 <nav class="tabbar" aria-label="메뉴">
   <a href="#home" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>홈</a>
-  <button type="button" id="add-btn" class="add-btn" aria-label="쓴 돈 적기"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
   <a href="#list" data-tab="list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2z"/><path d="M9 8.5h6M9 12h6"/></svg>가계부</a>
+  <button type="button" id="add-btn" class="add-btn" aria-label="내역 추가"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <a href="#stats" data-tab="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v8l5.7 5.7"/></svg>통계</a>
+  <button type="button" class="tab-btn" data-action="open-settings-tab"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>설정</button>
 </nav>
 
 <dialog id="sheet" class="sheet" aria-labelledby="sheet-title">
@@ -45,7 +47,7 @@
 </dialog>
 
 <input type="file" id="import-file" accept="application/json,.json" hidden>
-<script src="app.js?v=14"></script>
-<script type="module" src="cloud.js?v=14"></script>
+<script src="app.js?v=16"></script>
+<script type="module" src="cloud.js?v=16"></script>
 </body>
 </html>

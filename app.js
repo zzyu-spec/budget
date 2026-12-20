@@ -175,7 +175,7 @@ try { const raw = JSON.parse(localStorage.getItem(KEY) || 'null'); if (raw && ((
 // silent: 서버에서 받은 걸 저장할 때는 다시 올리지 않아요
 function save(silent) {
   try { localStorage.setItem(KEY, JSON.stringify(data)); if (!silent) window.dispatchEvent(new CustomEvent('budget-saved')); }
-  catch (e) { const el = document.getElementById('sheet-error'); if (el) el.textContent = '저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.'; }
+  catch (e) { const el = document.getElementById('sheet-error'); if (el) el.textContent = '저장에 실패했습니다. 브라우저 저장 공간을 확인해 주세요.'; }
 }
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
@@ -279,26 +279,26 @@ function catLabel(e) { const c = catOf(e.cat); return c ? c.name : e.catName; }
 const monthOf = (p) => p.from.slice(0, 7);
 const addMonths = (m, n) => { const [y, mo] = m.split('-').map(Number); const t = y * 12 + (mo - 1) + n; return `${Math.floor(t / 12)}-${pad((t % 12) + 1)}`; };
 const monthsBetween = (a, b) => { const [y1, m1] = a.split('-').map(Number), [y2, m2] = b.split('-').map(Number); return (y2 - y1) * 12 + (m2 - m1); };
-const everyLabel = (n) => (n === 12 ? '매년' : n === 1 ? '매달' : `${n}달마다`);
+const everyLabel = (n) => (n === 12 ? '매년' : n === 1 ? '매월' : `${n}개월마다`);
 // '매달 20일', '3달마다 20일', '매년 3월 20일'
 // 주기 고르기: 매달 / 매년 / 사용자화(직접 적는 N달마다)
 function cycleSelect(n) {
   const kind = n === 1 ? '1' : n === 12 ? '12' : 'custom';
   return `<label class="field"><span>주기</span><select name="every">
-      <option value="1"${kind === '1' ? ' selected' : ''}>매달</option>
+      <option value="1"${kind === '1' ? ' selected' : ''}>매월</option>
       <option value="12"${kind === '12' ? ' selected' : ''}>매년</option>
       <option value="custom"${kind === 'custom' ? ' selected' : ''}>사용자화</option>
     </select></label>`;
 }
 function cycleCustom(n) {
   const on = n !== 1 && n !== 12;
-  return `<label class="field every-n"${on ? '' : ' hidden'}><span>몇 달마다 <small>1~${EVERY_MAX}</small></span><div class="amount-wrap day"><input name="everyN" type="text" inputmode="numeric" maxlength="2" placeholder="3" value="${on ? n : ''}"><span aria-hidden="true">달마다</span></div></label>`;
+  return `<label class="field every-n"${on ? '' : ' hidden'}><span>반복 주기 <small>1~${EVERY_MAX}개월</small></span><div class="amount-wrap day"><input name="everyN" type="text" inputmode="numeric" maxlength="2" placeholder="3" value="${on ? n : ''}"><span aria-hidden="true">개월</span></div></label>`;
 }
 function readEvery(fd) {
   const v = String(fd.get('every') || '1');
   if (v !== 'custom') return v === '12' ? 12 : 1;
   const n = digits(fd.get('everyN'));
-  if (n < 1 || n > EVERY_MAX) { sheetError.textContent = `몇 달마다인지 1에서 ${EVERY_MAX} 사이로 적어 주세요.`; return 0; }
+  if (n < 1 || n > EVERY_MAX) { sheetError.textContent = `반복 주기는 1~${EVERY_MAX}개월 사이로 입력해 주세요.`; return 0; }
   return n;
 }
 function cycleText(f) { return f.every === 12 ? `매년 ${monthName(f.start)} ${f.day}일` : `${everyLabel(f.every)} ${f.day}일`; }
@@ -361,12 +361,13 @@ let route = 'home';
 let viewStart = periodStartOf(today());
 let showAllTypes = false;
 let dayFilter = null; // 달력에서 고른 날 'YYYY-MM-DD'
+let statKind = 'out'; // 통계: out(지출 분류) / in(수입 분류) / pay(결제수단)
 let typeFilter = null; // 가계부 탭에서 고른 지출 분류 이름 (null이면 다 보기)
 
 const cloud = () => window.budgetCloud || { state: 'loading' };
-const LOCAL_KEY = 'budget:local'; // 로그인 없이 이 기기에서만 쓰기
+const LOCAL_KEY = 'budget:local'; // 로그인 없이 사용
 function render() {
-  route = location.hash === '#list' ? 'list' : location.hash === '#login' ? 'login' : 'home';
+  route = location.hash === '#list' ? 'list' : location.hash === '#stats' ? 'stats' : location.hash === '#login' ? 'login' : 'home';
   const st = cloud().state;
   if (st === 'signedOut' && !localStorage.getItem(LOCAL_KEY)) route = 'login';
   if (route === 'login' && st === 'signedIn') route = 'home';
@@ -377,21 +378,21 @@ function render() {
   const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest('#login-form');
   if (route === 'login' && typing) { const err = document.getElementById('login-error'); if (err) err.textContent = cloud().error || ''; return; }
   if (route !== 'login') ensureRepeats();
-  app.innerHTML = route === 'list' ? renderList() : route === 'login' ? renderLogin() : renderHome();
+  app.innerHTML = route === 'list' ? renderList() : route === 'stats' ? renderStats() : route === 'login' ? renderLogin() : renderHome();
 }
 
 function renderLogin() {
   const c = cloud();
   return `
-    <header class="head"><div><p>하루결 계정으로 로그인해요</p><h1>가계부</h1></div></header>
+    <header class="head"><div><p>하루결 계정 로그인</p><h1>가계부</h1></div></header>
     <form class="card login" id="login-form" novalidate>
       <label class="field"><span>이메일</span><input name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required></label>
       <label class="field"><span>비밀번호</span><input name="password" type="password" autocomplete="current-password" required></label>
       <p id="login-error" class="form-error" aria-live="polite" aria-atomic="true">${esc(c.error || '')}</p>
       <button class="btn primary" type="submit"${c.state === 'loading' ? ' disabled' : ''}>로그인</button>
     </form>
-    <p class="muted center">로그인하면 폰·아이패드 어디서든 같은 기록을 볼 수 있어요.</p>
-    <button type="button" class="link-btn center" data-action="skip-login">로그인 없이 이 기기에서만 쓰기</button>`;
+    <p class="muted center">로그인하면 여러 기기에서 같은 내역을 볼 수 있습니다.</p>
+    <button type="button" class="link-btn center" data-action="skip-login">로그인 없이 사용</button>`;
 }
 
 function renderFixed(p, list) {
@@ -399,7 +400,7 @@ function renderFixed(p, list) {
   const head = `<div class="row"><h2 id="fx-h">고정지출</h2><button type="button" class="link-btn" data-action="add-repeat">추가</button></div>`;
   if (!items.length) {
     return `<section class="section" aria-labelledby="fx-h">${head}
-      <button type="button" class="empty empty-btn" data-action="add-repeat">월세나 통신비처럼 매달 나가는 돈을 적어 두면<br>그날마다 저절로 적어 둘게요</button>
+      <button type="button" class="empty empty-btn" data-action="add-repeat">등록된 고정지출이 없습니다.<br>추가하면 결제일마다 자동으로 기록됩니다.</button>
     </section>`;
   }
   const m = monthOf(p);
@@ -412,16 +413,16 @@ function renderFixed(p, list) {
       if (paid) paidTotal += paid.amount;
       if (amt) total += amt; else unknown++;
       const until = f.end ? ` · ${monthName(f.end)}까지` : '';
-      const note = paid ? `${ICON.check}${parse(paid.date).getDate()}일에 나감${until}` : `${cycleText(f)}${until}`;
+      const note = paid ? `${ICON.check}${parse(paid.date).getDate()}일 결제${until}` : `${cycleText(f)}${until}`;
       const money = amt ? `${won(amt)}원` : '?원';
-      return `<button type="button" class="fixed-row${paid ? ' paid' : ''}" data-fixed="${esc(f.id)}" aria-label="${esc(f.name)} ${amt ? money : '금액 아직 모름'}, ${paid ? '나감' : cycleText(f)}${until ? ', ' + monthName(f.end) + '까지' : ''}, 눌러서 고치기">
+      return `<button type="button" class="fixed-row${paid ? ' paid' : ''}" data-fixed="${esc(f.id)}" aria-label="${esc(f.name)} ${amt ? money : '금액 미정'}, ${paid ? '결제 완료' : cycleText(f)}${until ? ', ' + monthName(f.end) + '까지' : ''}, 눌러서 편집">
         <span class="fx-name"><span>${esc(f.name)}</span><small class="num">${note}</small></span>
         <b class="num${amt ? '' : ' tbd'}">${money}</b>
       </button>`;
     }).join('');
   return `<section class="section" aria-labelledby="fx-h">${head}
     <div class="card cats">
-      <div class="fx-sum"><span class="muted">나간 돈 <b class="num">${won(paidTotal)}원</b></span><span class="muted">${esc(periodLabel(p))} 합계 <span class="num">${won(total)}원</span>${unknown ? ` <span class="num">+ ?원 ${unknown}개</span>` : ''}</span></div>
+      <div class="fx-sum"><span class="muted">결제 <b class="num">${won(paidTotal)}원</b></span><span class="muted">${esc(periodLabel(p))} 합계 <span class="num">${won(total)}원</span>${unknown ? ` <span class="num">+ ?원 ${unknown}건</span>` : ''}</span></div>
       ${rows}
     </div>
   </section>`;
@@ -440,11 +441,11 @@ function renderHome() {
 
   let daily = '';
   if (over) {
-    daily = `<p class="daily">예산보다 <b class="num">${won(-s.left)}원</b> 더 썼어요</p>`;
+    daily = `<p class="daily row"><span>예산 초과</span><b class="num">${won(-s.left)}원</b></p>`;
   } else if (total > 0 && isNow) {
-    daily = `<p class="daily">남은 <b class="num">${daysLeft}일</b> 동안 하루 <b class="num">${won(Math.floor(s.left / daysLeft))}원</b>씩 쓸 수 있어요</p>`;
+    daily = `<p class="daily row"><span>일일 사용 가능 금액 <small class="num">남은 ${daysLeft}일</small></span><b class="num">${won(Math.floor(s.left / daysLeft))}원</b></p>`;
   } else if (total > 0 && isPast) {
-    daily = `<p class="daily"><b class="num">${won(s.left)}원</b> 남기고 이 달을 마쳤어요</p>`;
+    daily = `<p class="daily row"><span>최종 잔액</span><b class="num">${won(s.left)}원</b></p>`;
   }
 
   const cats = data.categories.map((c) => {
@@ -461,30 +462,29 @@ function renderHome() {
     <header class="head">
       <div>
         ${isNow ? `<p>${t.getFullYear()}년 ${t.getMonth() + 1}월 ${t.getDate()}일 ${WEEK[t.getDay()]}</p>`
-          : `<p>${p.start.getFullYear()}년 <button type="button" class="back-now" data-action="this-month">오늘로 가기</button></p>`}
+          : `<p>${p.start.getFullYear()}년 <button type="button" class="back-now" data-action="this-month">이번 달</button></p>`}
         <h1>${periodLabel(p)}</h1>
       </div>
       <div class="head-actions">
         <button type="button" class="icon-btn" data-action="prev" aria-label="지난달">${ICON.prev}</button>
         <button type="button" class="icon-btn" data-action="next" aria-label="다음 달">${ICON.next}</button>
-        <button type="button" class="icon-btn" data-action="settings" aria-label="설정">${ICON.gear}</button>
       </div>
     </header>
 
     <section class="card summary" aria-labelledby="sum-h">
       <div class="title">
-        <h2 id="sum-h">남은 생활비</h2>
+        <h2 id="sum-h">남은 예산</h2>
         <p class="muted">${esc(periodRange(p))}</p>
       </div>
-      <p class="big${over ? ' over' : ''}"><b class="num">${won(Math.abs(s.left))}</b><span>원 ${over ? '넘음' : '남음'}</span></p>
+      <p class="big${over ? ' over' : ''}"><b class="num">${won(Math.abs(s.left))}</b><span>원 ${over ? '초과' : '남음'}</span></p>
       <div class="bar" role="img" aria-label="예산의 ${usedPct}% 씀"><i class="${usedPct > 100 ? 'over' : ''}" style="width:${Math.min(100, usedPct)}%"></i></div>
-      <div class="row muted"><span>쓴 돈 <b class="num">${won(s.spent)}원</b></span><span>예산 <span class="num">${won(total)}원</span></span></div>
+      <div class="row muted"><span>지출 <b class="num">${won(s.spent)}원</b></span><span>예산 <span class="num">${won(total)}원</span></span></div>
       ${daily}
     </section>
 
     <section class="section" aria-labelledby="cat-h">
-      <div class="row"><h2 id="cat-h">예산별 남은 돈</h2><button type="button" class="link-btn" data-action="settings" data-page="budget">예산 고치기</button></div>
-      ${cats ? `<div class="card cats">${cats}</div>` : `<p class="empty">아직 예산이 없어요.<br>예산 고치기에서 만들어 주세요.</p>`}
+      <div class="row"><h2 id="cat-h">예산별 잔액</h2><button type="button" class="link-btn" data-action="settings" data-page="budget">예산 편집</button></div>
+      ${cats ? `<div class="card cats">${cats}</div>` : `<p class="empty">등록된 예산이 없습니다.<br>예산 편집에서 추가해 주세요.</p>`}
     </section>
     ${renderFixed(p, s.list)}`;
 }
@@ -493,10 +493,10 @@ function renderHome() {
 function payBreakdown(list) {
   if (!data.pays.length) return '';
   const by = new Map();
-  for (const e of list) { if (e.kind !== 'out') continue; const n = payLabel(e) || '고르지 않음'; by.set(n, (by.get(n) || 0) + e.amount); }
+  for (const e of list) { if (e.kind !== 'out') continue; const n = payLabel(e) || '미지정'; by.set(n, (by.get(n) || 0) + e.amount); }
   if (!by.size) return '';
   const order = [...data.pays.map((x) => x.name).filter((n) => by.has(n)), ...[...by.keys()].filter((n) => !data.pays.some((x) => x.name === n))];
-  return `<div class="pay-sum" aria-label="결제수단별 나간 돈">${order.map((n) => `<div class="row"><span class="muted">${esc(n)}</span><span class="num">${won(by.get(n))}원</span></div>`).join('')}</div>`;
+  return `<div class="pay-sum" aria-label="결제수단별 지출">${order.map((n) => `<div class="row"><span class="muted">${esc(n)}</span><span class="num">${won(by.get(n))}원</span></div>`).join('')}</div>`;
 }
 /* 달력: 날마다 들어온 돈(초록)과 나간 돈(빨강). 분류를 고르면 그 분류만 더해요 */
 function renderCalendar(p, list) {
@@ -511,7 +511,7 @@ function renderCalendar(p, list) {
     const d = new Date(first.getFullYear(), first.getMonth(), n), key = ymd(d), v = sum[key];
     const wd = d.getDay();
     const fmt = (x) => { const w = won(x); return `<span class="cal-v">${w}</span>`; };
-    const label = `${n}일${v && v.in ? `, 들어온 돈 ${won(v.in)}원` : ''}${v && v.out ? `, 나간 돈 ${won(v.out)}원` : ''}`;
+    const label = `${n}일${v && v.in ? `, 수입 ${won(v.in)}원` : ''}${v && v.out ? `, 지출 ${won(v.out)}원` : ''}`;
     cells.push(`<button type="button" class="cal-day${wd === 0 ? ' sun' : wd === 6 ? ' sat' : ''}${key === t ? ' today' : ''}${key === dayFilter ? ' on' : ''}" data-action="pick-day" data-day="${key}" aria-pressed="${key === dayFilter}" aria-label="${label}">
       <span class="cal-n num">${n}</span>${v && v.in ? `<span class="num inc${won(v.in).length >= 8 ? ' long' : ''}">${fmt(v.in)}</span>` : ''}${v && v.out ? `<span class="num out${won(v.out).length >= 8 ? ' long' : ''}">${fmt(v.out)}</span>` : ''}</button>`);
   }
@@ -523,32 +523,15 @@ function renderCalendar(p, list) {
   </section>`;
 }
 
-function renderList() {
-  const p = periodOf(viewStart);
-  const s = stats(p);
-  const isNow = ymd(viewStart) === ymd(periodStartOf(today()));
-  if (dayFilter && (dayFilter < p.from || dayFilter > p.to)) dayFilter = null;
-  const shown = typeFilter ? s.list.filter((e) => e.kind === 'out' && typeLabel(e).name === typeFilter) : s.list;
-  const listed = dayFilter ? shown.filter((e) => e.date === dayFilter) : shown;
-  const list = listed.slice().sort((a, b) => (a.date === b.date ? b.at - a.at : a.date < b.date ? 1 : -1));
+// 날마다 묶은 기록 목록 (가계부·통계 탭이 같이 써요)
+function renderGroups(list, emptyHtml) {
   const groups = [];
-  for (const e of list) {
+  for (const e of list.slice().sort((a, b) => (a.date === b.date ? b.at - a.at : a.date < b.date ? 1 : -1))) {
     const last = groups[groups.length - 1];
     if (last && last.date === e.date) last.items.push(e); else groups.push({ date: e.date, items: [e] });
   }
-  const allTypes = Object.entries(s.byType).sort((a, b) => b[1].amount - a[1].amount);
-  let types = showAllTypes ? allTypes : allTypes.slice(0, 5);
-  if (typeFilter && !types.some(([n]) => n === typeFilter)) { const hit = allTypes.find(([n]) => n === typeFilter); if (hit) types = [...types, hit]; }
-  const more = allTypes.length > 5 ? `<button type="button" class="link-btn" data-action="toggle-types" aria-expanded="${showAllTypes}">${showAllTypes ? '접기' : `${allTypes.length - 5}개 더 보기`}</button>` : '';
-  const typeCard = types.length ? `
-    <section class="section" aria-labelledby="ty-h">
-      <div class="row"><h2 id="ty-h">어디에 썼나요</h2>${more}</div>
-      <div class="card type-grid">${types.map(([name, v]) => `
-        <button type="button" class="type-row${typeFilter === name ? ' on' : ''}" data-action="filter-type" data-name="${esc(name)}" aria-pressed="${typeFilter === name}" aria-label="${esc(name)} ${won(v.amount)}원, 눌러서 ${typeFilter === name ? '다 보기' : '이 분류만 보기'}"><span class="chip c-${v.color}">${esc(name)}</span><span class="bar thin" aria-hidden="true"><i style="width:${pct(v.amount, s.spentAll)}%"></i></span><b class="num">${won(v.amount)}원</b></button>`).join('')}
-      </div>
-    </section>` : '';
-
-  const body = groups.length ? groups.map((g) => {
+  if (!groups.length) return emptyHtml;
+  return groups.map((g) => {
     const d = parse(g.date);
     const out = g.items.reduce((a, e) => a + (e.kind === 'in' ? 0 : e.amount), 0);
     const inc = g.items.reduce((a, e) => a + (e.kind === 'in' ? e.amount : 0), 0);
@@ -558,42 +541,110 @@ function renderList() {
       <div class="card entries">${g.items.map((e) => {
         const t = typeLabel(e);
         const c = catLabel(e);
-        const sub = e.kind === 'in' ? (c ? `${c}에 더함` : '') : (c ? `${c}에서` : '');
+        const sub = e.kind === 'in' ? (c ? `${c}에 추가` : '') : (c ? `${c}에서` : '');
         const title = e.name || e.memo || t.name;
         const small = [e.name ? e.memo : '', payLabel(e), sub].filter(Boolean).join(' · ');
-        return `<button type="button" class="entry" data-entry="${esc(e.id)}" aria-label="${e.kind === 'in' ? '수입' : '지출'} ${esc(t.name)} ${esc(title)} ${won(e.amount)}원${small ? ', ' + esc(small) : ''} 고치기">
+        return `<button type="button" class="entry" data-entry="${esc(e.id)}" aria-label="${e.kind === 'in' ? '수입' : '지출'} ${esc(t.name)} ${esc(title)} ${won(e.amount)}원${small ? ', ' + esc(small) : ''} 편집">
           <span class="chip c-${t.color}">${esc(t.name)}</span>
           <span class="memo"><span>${esc(title)}</span>${small ? `<small>${esc(small)}</small>` : ''}</span>
           <b class="num${e.kind === 'in' ? ' inc' : ''}">${e.kind === 'in' ? '+' : ''}${won(e.amount)}원</b>
         </button>`;
       }).join('')}</div>
     </section>`;
-  }).join('') : dayFilter ? `<p class="empty">이 날에는 ${typeFilter ? esc(typeFilter) + '에 쓴 ' : '적은 '}내역이 없어요.</p>` : typeFilter ? `<p class="empty">이 달에는 ${esc(typeFilter)}에 쓴 내역이 없어요.</p>` : `<p class="empty">${isNow ? '아직 적은 내역이 없어요.<br>가운데 + 버튼으로 적어 보세요.' : '이 달에는 적은 내역이 없어요.'}</p>`;
-
-  return `
-    <header class="head">
+  }).join('');
+}
+function monthHead(p, isNow, title) {
+  return `<header class="head">
       <div>
-        ${isNow ? `<p>${p.start.getFullYear()}년 가계부</p>` : `<p>${p.start.getFullYear()}년 <button type="button" class="back-now" data-action="this-month">오늘로 가기</button></p>`}
+        ${isNow ? `<p>${p.start.getFullYear()}년 ${title}</p>` : `<p>${p.start.getFullYear()}년 <button type="button" class="back-now" data-action="this-month">이번 달</button></p>`}
         <h1>${periodLabel(p)}</h1>
       </div>
       <div class="head-actions">
         <button type="button" class="icon-btn" data-action="prev" aria-label="지난달">${ICON.prev}</button>
         <button type="button" class="icon-btn" data-action="next" aria-label="다음 달">${ICON.next}</button>
       </div>
-    </header>
+    </header>`;
+}
+
+function renderList() {
+  const p = periodOf(viewStart);
+  const s = stats(p);
+  const isNow = ymd(viewStart) === ymd(periodStartOf(today()));
+  if (dayFilter && (dayFilter < p.from || dayFilter > p.to)) dayFilter = null;
+  const list = dayFilter ? s.list.filter((e) => e.date === dayFilter) : s.list;
+  const empty = dayFilter ? `<p class="empty">해당 날짜의 내역이 없습니다.</p>`
+    : `<p class="empty">${isNow ? '내역이 없습니다.<br>+ 버튼으로 추가해 주세요.' : '이 달의 내역이 없습니다.'}</p>`;
+  return `
+    ${monthHead(p, isNow, '가계부')}
     <section class="card month-total" aria-label="${esc(periodRange(p))} 수입과 지출">
       <span class="muted">${esc(periodRange(p))}</span>
       <div class="io">
-        <div><span class="muted">들어온 돈</span><b class="num inc">${won(s.income)}원</b></div>
-        <div><span class="muted">나간 돈</span><b class="num out">${won(s.spentAll)}원</b></div>
+        <div><span class="muted">수입</span><b class="num inc">${won(s.income)}원</b></div>
+        <div><span class="muted">지출</span><b class="num out">${won(s.spentAll)}원</b></div>
       </div>
       ${payBreakdown(s.list)}
-      <div class="row muted net"><span>들어온 돈 - 나간 돈</span><b class="num">${s.income - s.spentAll < 0 ? '-' : ''}${won(Math.abs(s.income - s.spentAll))}원</b></div>
+      <div class="row muted net"><span>수입 - 지출</span><b class="num">${s.income - s.spentAll < 0 ? '-' : ''}${won(Math.abs(s.income - s.spentAll))}원</b></div>
     </section>
-    ${renderCalendar(p, shown)}
-    ${typeCard}
-    ${dayFilter || typeFilter ? `<div class="filter-bar"><div class="filter-chips">${dayFilter ? `<button type="button" class="filter-chip" data-action="day-clear" aria-label="${parse(dayFilter).getDate()}일만 보기 그만하기">${parse(dayFilter).getMonth() + 1}월 ${parse(dayFilter).getDate()}일${ICON.x}</button>` : ''}${typeFilter ? `<button type="button" class="filter-chip" data-action="filter-clear" aria-label="${esc(typeFilter)}만 보기 그만하기">${esc(typeFilter)}${ICON.x}</button>` : ''}</div><span class="muted num">${won(list.reduce((a, e) => a + (e.kind === 'in' ? 0 : e.amount), 0))}원 · ${list.length}건</span></div>` : ''}
-    ${body}`;
+    ${renderCalendar(p, s.list)}
+    ${dayFilter ? `<div class="filter-bar"><div class="filter-chips"><button type="button" class="filter-chip" data-action="day-clear" aria-label="${parse(dayFilter).getDate()}일 필터 해제">${parse(dayFilter).getMonth() + 1}월 ${parse(dayFilter).getDate()}일${ICON.x}</button></div><span class="muted num">${won(list.reduce((a, e) => a + (e.kind === 'in' ? 0 : e.amount), 0))}원 · ${list.length}건</span></div>` : ''}
+    ${renderGroups(list, empty)}`;
+}
+
+/* 통계: 지출 분류 / 수입 분류 / 결제수단을 원형 그래프로 */
+const RING = 8; // 그래프 색은 8가지까지, 그 뒤는 '그 밖'으로 묶어요
+function ringSvg(parts, total, label) {
+  const R = 70, C = 2 * Math.PI * R;
+  let at = 0;
+  const gap = parts.length > 1 ? 2.5 : 0;
+  const arcs = parts.map((x, i) => {
+    const len = total ? (x.amount / total) * C : 0;
+    const seg = `<circle cx="90" cy="90" r="${R}" class="ring-seg" style="stroke:var(--r${x.ci})" stroke-dasharray="${Math.max(0, len - gap)} ${C}" stroke-dashoffset="${-at}"/>`;
+    at += len; return seg;
+  }).join('');
+  return `<div class="ring-wrap"><svg viewBox="0 0 180 180" class="ring" role="img" aria-label="${esc(label)} 원형 그래프">
+      <circle cx="90" cy="90" r="${R}" class="ring-bg"/>
+      <g transform="rotate(-90 90 90)">${arcs}</g>
+    </svg>
+    <div class="ring-center"><span class="muted">${esc(label)}</span><b class="num">${won(total)}원</b></div></div>`;
+}
+function renderStats() {
+  const p = periodOf(viewStart);
+  const s = stats(p);
+  const isNow = ymd(viewStart) === ymd(periodStartOf(today()));
+  const kind = statKind;
+  const pick = kind === 'in' ? s.list.filter((e) => e.kind === 'in') : s.list.filter((e) => e.kind === 'out');
+  const keyOf = (e) => (kind === 'pay' ? (payLabel(e) || '미지정') : typeLabel(e).name);
+  const by = new Map();
+  for (const e of pick) { const k = keyOf(e); const v = by.get(k) || { amount: 0, n: 0, color: typeLabel(e).color }; v.amount += e.amount; v.n++; by.set(k, v); }
+  const rows = [...by.entries()].map(([name, v]) => ({ name, ...v })).sort((a, b) => b.amount - a.amount);
+  const total = rows.reduce((a, r) => a + r.amount, 0);
+  rows.forEach((r, i) => { r.ci = i < RING - 1 || rows.length === RING ? i + 1 : RING; });
+  const parts = [];
+  for (const r of rows) { const last = parts[parts.length - 1]; if (r.ci === RING && last && last.ci === RING) last.amount += r.amount; else parts.push({ ci: r.ci, amount: r.amount }); }
+  if (typeFilter && !by.has(typeFilter)) typeFilter = null;
+  const label = kind === 'in' ? '수입' : '지출';
+  const title = kind === 'in' ? '수입 내역' : kind === 'pay' ? '결제수단별 지출' : '지출 내역';
+  const seg = `<div class="seg three" role="group" aria-label="통계 종류">
+      <button type="button" data-action="stat-kind" data-kind="out" aria-pressed="${kind === 'out'}">지출</button>
+      <button type="button" data-action="stat-kind" data-kind="in" aria-pressed="${kind === 'in'}">수입</button>
+      <button type="button" data-action="stat-kind" data-kind="pay" aria-pressed="${kind === 'pay'}">결제수단</button>
+    </div>`;
+  const listRows = rows.map((r) => {
+    const pc = total ? ((r.amount / total) * 100).toFixed(1) : '0.0';
+    return `<button type="button" class="stat-row${typeFilter === r.name ? ' on' : ''}" data-action="filter-type" data-name="${esc(r.name)}" aria-pressed="${typeFilter === r.name}" aria-label="${esc(r.name)} ${won(r.amount)}원 ${pc}퍼센트, 눌러서 ${typeFilter === r.name ? '전체 보기' : '이 항목만 보기'}">
+      <i class="dot" style="background:var(--r${r.ci})"></i><span class="stat-name">${esc(r.name)}</span><span class="muted num">${pc}%</span><b class="num">${won(r.amount)}원</b></button>`;
+  }).join('');
+  const shown = typeFilter ? pick.filter((e) => keyOf(e) === typeFilter) : [];
+  return `
+    ${monthHead(p, isNow, '통계')}
+    ${seg}
+    ${rows.length ? `<section class="card stat-card" aria-labelledby="st-h">
+      <h2 id="st-h" class="stat-title">${title}</h2>
+      ${ringSvg(parts, total, label)}
+      <div class="stat-list">${listRows}</div>
+    </section>` : `<p class="empty">이 달의 ${kind === 'in' ? '수입' : '지출'} 내역이 없습니다.</p>`}
+    ${typeFilter ? `<div class="filter-bar"><div class="filter-chips"><button type="button" class="filter-chip" data-action="filter-clear" aria-label="${esc(typeFilter)}필터 해제">${esc(typeFilter)}${ICON.x}</button></div><span class="muted num">${won(shown.reduce((a, e) => a + e.amount, 0))}원 · ${shown.length}건</span></div>
+      ${renderGroups(shown, '')}` : ''}`;
 }
 
 /* ---------- 시트 ---------- */
@@ -654,17 +705,17 @@ function openEntry(id, kind, opts = {}) {
   } else selCat = '';
   let catChips = data.categories.map((c) => `<label><input type="radio" name="cat" value="${esc(c.id)}"${c.id === selCat ? ' checked' : ''}><span>${esc(c.name)}</span></label>`).join('');
   if (sameKind && e.cat && !catOf(e.cat)) catChips += `<label><input type="radio" name="cat" value="${esc(e.cat)}" checked><span>${esc(e.catName || '기타')}</span></label>`;
-  catChips += `<label><input type="radio" name="cat" value=""${selCat ? '' : ' checked'}><span>${k === 'in' ? '더하지 않기' : '빼지 않기'}</span></label>`;
+  catChips += `<label><input type="radio" name="cat" value=""${selCat ? '' : ' checked'}><span>선택 안 함</span></label>`;
   const lastPay = k === 'in' ? data.last.payIn : data.last.payOut;
   const selPay = opts.keep && opts.keep.pay !== undefined ? opts.keep.pay : sameKind ? e.pay : pre && pre.pay !== undefined ? pre.pay : (payOf(lastPay) ? lastPay : '');
-  const payExtra = sameKind && e.pay && !payOf(e.pay) ? `<label><input type="radio" name="pay" value="${esc(e.pay)}" checked><span>${esc(e.payName || '지운 결제수단')}</span></label>` : '';
+  const payExtra = sameKind && e.pay && !payOf(e.pay) ? `<label><input type="radio" name="pay" value="${esc(e.pay)}" checked><span>${esc(e.payName || '삭제된 결제수단')}</span></label>` : '';
   const fixedId = e ? e.fixedId : (pre ? pre.fixedId : '');
   const rule = fixedId ? data.fixed.find((f) => f.id === fixedId) : null;
   const repLocked = selType === FIXED_TYPE; // 고정지출은 늘 반복이에요
   const repOn = repLocked || !!(opts.keep ? opts.keep.repeat : (pre && pre.repeat));
   const keepEvery = opts.keep && Number(opts.keep.every) > 0 ? Number(opts.keep.every) : 1;
   const repeatHtml = k !== 'out' ? '' : rule
-    ? `<p class="rep-note">${cycleText(rule)}에 반복되는 지출이에요. <button type="button" class="link-btn inline" data-action="open-rule" data-id="${esc(rule.id)}">반복 고치기</button></p>`
+    ? `<p class="rep-note">${cycleText(rule)} ·&nbsp;반복 지출입니다. <button type="button" class="link-btn inline" data-action="open-rule" data-id="${esc(rule.id)}">반복 편집</button></p>`
     : `<div class="field rep${repLocked ? ' locked' : ''}">
         <span>반복</span>
         <div class="seg mini" role="group" aria-label="반복">
@@ -675,15 +726,15 @@ function openEntry(id, kind, opts = {}) {
         <div class="rep-more"${repOn ? '' : ' hidden'}>
           <div class="field-row">
             ${cycleSelect(keepEvery)}
-            <label class="field"><span>끝나는 달 <small>비우면 계속</small></span><input name="end" type="month" value="${esc(opts.keep ? opts.keep.end || '' : '')}"></label>
+            <label class="field"><span>종료 월 <small>선택</small></span><input name="end" type="month" value="${esc(opts.keep ? opts.keep.end || '' : '')}"></label>
           </div>
           ${cycleCustom(keepEvery)}
-          <p class="help">고른 날짜를 시작으로 주기마다 그날 저절로 적어요. 금액을 비워 두면 ?원으로 두고, 나가는 날 홈의 고정지출에서 그 달 금액만 적으면 돼요.</p>
+          <p class="help">선택한 날짜부터 주기마다 같은 날 자동으로 기록됩니다. 금액을 비워 두면 ?원으로 표시되며, 결제일에 홈의 고정지출에서 금액을 입력하면 됩니다.</p>
         </div>
       </div>`;
 
-  openSheet(e ? '내역 고치기' : (k === 'in' ? '들어온 돈 적기' : '쓴 돈 적기'), `
-    <div class="seg" role="group" aria-label="지출 또는 수입">
+  openSheet(e ? '내역 편집' : (k === 'in' ? '수입 추가' : '지출 추가'), `
+    <div class="seg" role="group" aria-label="구분">
       <button type="button" data-action="kind-out" aria-pressed="${k === 'out'}">지출</button>
       <button type="button" data-action="kind-in" aria-pressed="${k === 'in'}">수입</button>
     </div>
@@ -694,8 +745,8 @@ function openEntry(id, kind, opts = {}) {
     </label>
     <label class="field"><span>${k === 'in' ? '수입명' : '지출명'}</span><input name="name" type="text" maxlength="40" autocomplete="off" placeholder="${k === 'in' ? '예: 12월 월급' : '예: 점심, 맥북'}" value="${esc(v.name || '')}"></label>
     <fieldset class="field"><legend>분류</legend><div class="opt-grid">${typeChips}</div></fieldset>
-    <fieldset class="field"><legend>${k === 'in' ? '예산에 더할까요' : '어느 예산에서 뺄까요'}</legend><div class="opt-grid" id="cat-chips">${catChips}</div></fieldset>
-    <fieldset class="field"><legend>${k === 'in' ? '받은 곳' : '결제수단'}</legend>${payChips(selPay, payExtra)}</fieldset>
+    <fieldset class="field"><legend>예산</legend><div class="opt-grid" id="cat-chips">${catChips}</div></fieldset>
+    <fieldset class="field"><legend>${k === 'in' ? '입금 수단' : '결제수단'}</legend>${payChips(selPay, payExtra)}</fieldset>
     <div class="field-row">
       <label class="field"><span>날짜</span><input name="date" type="date" value="${esc(v.date)}"></label>
       <label class="field"><span>메모</span><input name="memo" type="text" maxlength="100" placeholder="선택" value="${esc(v.memo)}"></label>
@@ -718,24 +769,24 @@ function openRule(id) {
   const p = periodOf(viewStart);
   const m = monthOf(p);
   const paid = entriesIn(p).find((e) => e.fixedId === f.id);
-  openSheet('고정지출 고치기', `
+  openSheet('고정지출 편집', `
     <label class="field"><span>지출명</span><input name="name" type="text" maxlength="30" value="${esc(f.name)}"></label>
     <label class="field"><span>금액</span>
       <div class="amount-wrap"><input id="f-amount" name="amount" type="text" inputmode="numeric" autocomplete="off" placeholder="?" value="${f.amount ? esc(won(f.amount)) : ''}"><span aria-hidden="true">원</span></div>
     </label>
-    ${paid ? `<button type="button" class="btn ghost small" data-action="open-paid" data-id="${esc(paid.id)}">${esc(monthName(m))}에 적힌 기록 보기</button>`
-      : `<button type="button" class="btn ghost small" data-action="record-rule" data-id="${esc(f.id)}">${esc(monthName(m))} 금액 적기</button>`}
+    ${paid ? `<button type="button" class="btn ghost small" data-action="open-paid" data-id="${esc(paid.id)}">${esc(monthName(m))} 내역 보기</button>`
+      : `<button type="button" class="btn ghost small" data-action="record-rule" data-id="${esc(f.id)}">${esc(monthName(m))} 금액 입력</button>`}
     <div class="field-row">
       ${cycleSelect(f.every)}
-      <label class="field"><span>나가는 날</span><div class="amount-wrap day"><input name="day" type="text" inputmode="numeric" maxlength="2" value="${f.day}"><span aria-hidden="true">일</span></div></label>
+      <label class="field"><span>결제일</span><div class="amount-wrap day"><input name="day" type="text" inputmode="numeric" maxlength="2" value="${f.day}"><span aria-hidden="true">일</span></div></label>
     </div>
     ${cycleCustom(f.every)}
-    <label class="field"><span>끝나는 달 <small>비워 두면 계속</small></span><input name="end" type="month" value="${esc(f.end || '')}"></label>
-    <p class="help">${esc(f.start.slice(0, 4))}년 ${esc(monthName(f.start))}부터 시작했어요. 주기는 이 달부터 세요.</p>
+    <label class="field"><span>종료 월 <small>선택</small></span><input name="end" type="month" value="${esc(f.end || '')}"></label>
+    <p class="help">${esc(f.start.slice(0, 4))}년 ${esc(monthName(f.start))} 시작 · 주기는 시작 월 기준입니다.</p>
     <fieldset class="field"><legend>분류</legend><div class="opt-grid">${typeChips}</div></fieldset>
     <fieldset class="field"><legend>어느 예산에서 뺄까요</legend><div class="opt-grid">${catChips}</div></fieldset>
     <fieldset class="field"><legend>결제수단</legend>${payChips(payOf(f.pay) ? f.pay : '')}</fieldset>
-    <p class="help">금액을 비워 두면 ?원으로 두고, 나가는 날 그 달 금액만 적으면 돼요. 바꾼 내용은 다음에 적힐 때부터 반영돼요. 끝나는 달을 고르면 그 뒤에 적힌 기록은 지워요.</p>
+    <p class="help">금액을 비워 두면 ?원으로 표시되며, 결제일에 그 달 금액을 입력하면 됩니다. 변경 내용은 다음 기록부터 적용됩니다. 종료 월을 지정하면 그 이후의 기록은 삭제됩니다.</p>
 `, 'rule');
 }
 function submitRule() {
@@ -746,10 +797,10 @@ function submitRule() {
   const amount = digits(fd.get('amount'));
   const day = digits(fd.get('day'));
   const end = String(fd.get('end') || '');
-  if (!name) { sheetError.textContent = '이름을 적어 주세요.'; return false; }
-  if (day < 1 || day > 31) { sheetError.textContent = '나가는 날은 1일에서 31일 사이로 적어 주세요.'; return false; }
-  if (end && !/^\d{4}-\d{2}$/.test(end)) { sheetError.textContent = '끝나는 달을 다시 골라 주세요.'; return false; }
-  if (end && end < f.start) { sheetError.textContent = `끝나는 달은 시작한 ${f.start.slice(0, 4)}년 ${monthName(f.start)}부터 고를 수 있어요.`; return false; }
+  if (!name) { sheetError.textContent = '지출명을 입력해 주세요.'; return false; }
+  if (day < 1 || day > 31) { sheetError.textContent = '결제일은 1~31일 사이로 입력해 주세요.'; return false; }
+  if (end && !/^\d{4}-\d{2}$/.test(end)) { sheetError.textContent = '종료 월을 다시 선택해 주세요.'; return false; }
+  if (end && end < f.start) { sheetError.textContent = `종료 월은 시작 월(${f.start.slice(0, 4)}년 ${monthName(f.start)}) 이후로 선택해 주세요.`; return false; }
   const every = readEvery(fd);
   if (!every) return false;
   Object.assign(f, { name, amount, day, every, end: end || null, type: String(fd.get('type') || FIXED_TYPE), cat: String(fd.get('cat') || ''), pay: readPay(fd) });
@@ -788,24 +839,24 @@ function readPay(fd) {
 }
 function catRow(c) {
   return `<div class="edit-row" data-sort-item data-id="${c ? esc(c.id) : ''}">
-    <button type="button" class="grip" aria-label="끌어서 순서 바꾸기 (위아래 화살표 키로도 돼요)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button>
+    <button type="button" class="grip" aria-label="끌어서 순서 변경"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button>
     <input type="text" data-k="name" maxlength="20" placeholder="예산 이름" aria-label="예산 이름" value="${c ? esc(c.name) : ''}">
     <input type="text" data-k="budget" inputmode="numeric" class="num" placeholder="금액(원)" aria-label="한 달 예산" value="${c && c.budget ? won(c.budget) : ''}">
     <button type="button" class="x" data-action="remove-row" aria-label="이 예산 지우기">${ICON.x}</button>
   </div>`;
 }
 function payEdit(x) {
-  return `<span class="type-edit" data-sort-item data-id="${x ? esc(x.id) : ''}"><button type="button" class="grip" aria-label="끌어서 순서 바꾸기 (위아래 화살표 키로도 돼요)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button><input type="text" data-k="name" maxlength="20" placeholder="예: 신한카드" aria-label="결제수단 이름" value="${x ? esc(x.name) : ''}"><button type="button" class="x" data-action="remove-type" aria-label="이 결제수단 지우기">${ICON.x}</button></span>`;
+  return `<span class="type-edit" data-sort-item data-id="${x ? esc(x.id) : ''}"><button type="button" class="grip" aria-label="끌어서 순서 변경"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button><input type="text" data-k="name" maxlength="20" placeholder="예: 신한카드" aria-label="결제수단 이름" value="${x ? esc(x.name) : ''}"><button type="button" class="x" data-action="remove-type" aria-label="이 결제수단 지우기">${ICON.x}</button></span>`;
 }
 function fixedLockRow() {
-  return `<span class="type-edit lock" data-sort-item data-id="${FIXED_TYPE}"><button type="button" class="grip" aria-label="끌어서 순서 바꾸기 (위아래 화살표 키로도 돼요)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button><input type="text" value="고정지출" aria-label="고정지출 (늘 있어요)" disabled><small>늘 있어요</small></span>`;
+  return `<span class="type-edit lock" data-sort-item data-id="${FIXED_TYPE}"><button type="button" class="grip" aria-label="끌어서 순서 변경"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button><input type="text" value="고정지출" aria-label="고정지출 (기본 분류)" disabled><small>기본 분류</small></span>`;
 }
 function typeChipEdit(t) {
-  return `<span class="type-edit" data-sort-item data-id="${t ? esc(t.id) : ''}"><button type="button" class="grip" aria-label="끌어서 순서 바꾸기 (위아래 화살표 키로도 돼요)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button><input type="text" data-k="name" maxlength="12" placeholder="새 분류" aria-label="분류 이름" value="${t ? esc(t.name) : ''}"><button type="button" class="x" data-action="remove-type" aria-label="이 분류 지우기">${ICON.x}</button></span>`;
+  return `<span class="type-edit" data-sort-item data-id="${t ? esc(t.id) : ''}"><button type="button" class="grip" aria-label="끌어서 순서 변경"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button><input type="text" data-k="name" maxlength="12" placeholder="새 분류" aria-label="분류 이름" value="${t ? esc(t.name) : ''}"><button type="button" class="x" data-action="remove-type" aria-label="이 분류 지우기">${ICON.x}</button></span>`;
 }
 /* 설정: 첫 화면은 목록, 누르면 칸마다 따로 열려요 */
 const THEME_KEY = 'budget:theme';
-const THEMES = [['system', '시스템 따라'], ['light', '라이트'], ['dark', '다크']];
+const THEMES = [['system', '시스템 설정'], ['light', '라이트'], ['dark', '다크']];
 function themeNow() { const t = localStorage.getItem(THEME_KEY); return t === 'light' || t === 'dark' ? t : 'system'; }
 function applyTheme(t) {
   const root = document.documentElement;
@@ -827,7 +878,7 @@ function openSettings(page) {
     const theme = THEMES.find(([k]) => k === themeNow())[1];
     openSheet('설정', `
       <div class="set-list">
-        ${setRow('account', '계정', c.state === 'signedIn' ? (c.email || '로그인함') : '이 기기에만 저장')}
+        ${setRow('account', '계정', c.state === 'signedIn' ? (c.email || '로그인됨') : '로그인 안 함')}
         ${setRow('budget', '예산', `${data.categories.length}개 · ${won(budgetSum)}원`)}
         ${setRow('out', '지출 분류', `${data.outTypes.length + 1}개`)}
         ${setRow('in', '수입 분류', `${data.inTypes.length}개`)}
@@ -835,7 +886,7 @@ function openSettings(page) {
       </div>
       <div class="set-list">
         ${setRow('theme', '화면 모드', theme)}
-        ${setRow('backup', '백업', '파일로 저장·불러오기')}
+        ${setRow('backup', '백업', '내보내기·가져오기')}
       </div>`, 'settings', { noActions: true });
     return;
   }
@@ -843,45 +894,45 @@ function openSettings(page) {
   if (page === 'account') {
     sub('계정', c.state === 'signedIn'
       ? `<div class="account"><span><b>${esc(c.email)}</b><small>${esc(c.sync || '')}</small></span><button type="button" class="btn ghost small" data-action="logout">로그아웃</button></div>
-         <p class="help">하루결 계정으로 로그인해서 폰·아이패드 어디서든 같은 기록을 봐요.</p>`
-      : `<p class="help">로그인하지 않아서 이 기기에만 저장돼요.</p>
+         <p class="help">하루결 계정으로 로그인되어 있으며, 여러 기기에서 내역이 동기화됩니다.</p>`
+      : `<p class="help">로그인하지 않아 이 기기에만 저장됩니다.</p>
          <button type="button" class="btn primary small" data-action="go-login">하루결 계정으로 로그인</button>`, { noActions: true });
   } else if (page === 'budget') {
     sub('예산', `
-      <p class="help">한 달에 쓸 돈을 나눠 두는 칸이에요. 홈에서 예산마다 남은 돈을 보여 줘요. ≡를 끌어서 순서를 바꿔요.</p>
+      <p class="help">월 예산을 항목별로 나누어 관리합니다. ≡를 끌어 순서를 변경할 수 있습니다.</p>
       <div class="edit-head" aria-hidden="true"><span></span><span>이름</span><span>한 달 예산</span></div>
       <div id="cat-rows" class="set-group">${data.categories.map(catRow).join('')}</div>
       <button type="button" class="add-row" data-action="add-cat">+ 예산 추가</button>`);
   } else if (page === 'out') {
     sub('지출 분류', `
-      <p class="help">식사, 쇼핑처럼 어디에 썼는지 고르는 이름이에요. '고정지출' 분류는 늘 있어요. ≡를 끌어서 순서를 바꿔요.</p>
+      <p class="help">지출 분류입니다. '고정지출'은 기본 분류로 삭제할 수 없습니다. ≡를 끌어 순서를 변경할 수 있습니다.</p>
       <div id="out-types" class="type-edits sort-list">${outTypesAll().map((t) => t.id === FIXED_TYPE ? fixedLockRow() : typeChipEdit(t)).join('')}</div>
       <button type="button" class="add-row" data-action="add-type" data-list="out-types">+ 분류 추가</button>`);
   } else if (page === 'pay') {
     sub('결제수단', `
-      <p class="help">기록할 때 어느 카드나 통장으로 냈는지 고르는 이름이에요. 이름은 마음대로 정하면 돼요. ≡를 끌어서 순서를 바꿔요.</p>
+      <p class="help">카드나 계좌 이름을 등록합니다. ≡를 끌어 순서를 변경할 수 있습니다.</p>
       <div id="pay-list" class="type-edits sort-list">${data.pays.map(payEdit).join('')}</div>
       <button type="button" class="add-row" data-action="add-pay">+ 결제수단 추가</button>`);
   } else if (page === 'in') {
     sub('수입 분류', `
-      <p class="help">월급, 용돈처럼 어디서 들어왔는지 고르는 이름이에요. ≡를 끌어서 순서를 바꿔요.</p>
+      <p class="help">수입 분류입니다. ≡를 끌어 순서를 변경할 수 있습니다.</p>
       <div id="in-types" class="type-edits sort-list">${data.inTypes.map(typeChipEdit).join('')}</div>
       <button type="button" class="add-row" data-action="add-type" data-list="in-types">+ 분류 추가</button>`);
   } else if (page === 'theme') {
     const t = themeNow();
     sub('화면 모드', `
       <div class="seg three" role="group" aria-label="화면 모드">${THEMES.map(([k, label]) => `<button type="button" data-action="theme" data-theme="${k}" aria-pressed="${k === t}">${label}</button>`).join('')}</div>
-      <p class="help">시스템 따라는 폰 설정에 맞춰 바뀌어요. 이 기기에만 적용돼요.</p>`, { noActions: true });
+      <p class="help">시스템 설정을 고르면 기기 설정에 맞춰 바뀝니다. 이 기기에만 적용됩니다.</p>`, { noActions: true });
   } else if (page === 'backup') {
     sub('백업', `
-      <p class="help">로그인하면 서버에도 저장되지만, 가끔 파일로도 저장해 두면 좋아요.</p>
+      <p class="help">로그인하면 서버에도 저장됩니다. 파일로 따로 보관할 수도 있습니다.</p>
       <div class="backup">
-        <button type="button" class="btn ghost small" data-action="export">파일로 저장</button>
-        <button type="button" class="btn ghost small" data-action="import">불러오기</button>
+        <button type="button" class="btn ghost small" data-action="export">내보내기</button>
+        <button type="button" class="btn ghost small" data-action="import">가져오기</button>
       </div>
       <div id="import-confirm" class="import-confirm" hidden>
         <p id="import-msg"></p>
-        <button type="button" class="btn primary small" data-action="import-apply">이 파일로 바꾸기</button>
+        <button type="button" class="btn primary small" data-action="import-apply">이 파일로 적용</button>
       </div>`, { noActions: true });
   }
 }
@@ -896,9 +947,9 @@ function submitEntry() {
   const cat = String(fd.get('cat') || '');
   const date = String(fd.get('date') || '');
   const repeatNew = kind === 'out' && fd.get('repeat') === '1' && !String(fd.get('fixedId') || '');
-  if (!amount && !repeatNew) { sheetError.textContent = '금액을 적어 주세요.'; document.getElementById('f-amount').focus(); return false; }
-  if (!type) { sheetError.textContent = '분류를 골라 주세요.'; return false; }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { sheetError.textContent = '날짜를 골라 주세요.'; return false; }
+  if (!amount && !repeatNew) { sheetError.textContent = '금액을 입력해 주세요.'; document.getElementById('f-amount').focus(); return false; }
+  if (!type) { sheetError.textContent = '분류를 선택해 주세요.'; return false; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { sheetError.textContent = '날짜를 선택해 주세요.'; return false; }
   const t = typeOf(type, kind);
   const c = catOf(cat);
   const memo = String(fd.get('memo') || '').trim().slice(0, 100);
@@ -914,8 +965,8 @@ function submitEntry() {
   if (repeatNew) {
     const end = String(fd.get('end') || '');
     const start = date.slice(0, 7);
-    if (end && !/^\d{4}-\d{2}$/.test(end)) { sheetError.textContent = '끝나는 달을 다시 골라 주세요.'; return false; }
-    if (end && end < start) { sheetError.textContent = '끝나는 달은 날짜와 같은 달이거나 그 뒤로 골라 주세요.'; return false; }
+    if (end && !/^\d{4}-\d{2}$/.test(end)) { sheetError.textContent = '종료 월을 다시 선택해 주세요.'; return false; }
+    if (end && end < start) { sheetError.textContent = '종료 월은 날짜와 같은 달이거나 이후로 선택해 주세요.'; return false; }
     const every = readEvery(fd);
     if (!every) return false;
     const rule = { id: uid(), name: (name || (t ? t.name : '고정지출')).slice(0, 30), amount, every, day: parse(date).getDate(), start, end: end || null, type, cat, pay };
@@ -955,7 +1006,7 @@ function submitSettings() {
       const name = row.querySelector('[data-k=name]').value.trim();
       const budget = digits(row.querySelector('[data-k=budget]').value);
       if (!name && !budget) continue;
-      if (!name) { sheetError.textContent = '이름이 빈 예산이 있어요.'; row.querySelector('[data-k=name]').focus(); return false; }
+      if (!name) { sheetError.textContent = '이름이 없는 예산이 있습니다.'; row.querySelector('[data-k=name]').focus(); return false; }
       const old = catOf(row.dataset.id);
       cats.push({ id: old ? old.id : uid(), name, budget });
     }
@@ -964,7 +1015,7 @@ function submitSettings() {
     readTypes.fixedAt = -1;
     outTypes = readTypes('out-types', data.outTypes);
     data.fixedIndex = readTypes.fixedAt;
-    if (!outTypes.length) { sheetError.textContent = '지출 분류가 하나는 있어야 해요.'; return false; }
+    if (!outTypes.length) { sheetError.textContent = '지출 분류는 1개 이상 필요합니다.'; return false; }
   }
   if (sheetBody.querySelector('#pay-list')) {
     const pays = [];
@@ -979,7 +1030,7 @@ function submitSettings() {
   }
   if (sheetBody.querySelector('#in-types')) {
     inTypes = readTypes('in-types', data.inTypes, 'job');
-    if (!inTypes.length) { sheetError.textContent = '수입 분류가 하나는 있어야 해요.'; return false; }
+    if (!inTypes.length) { sheetError.textContent = '수입 분류는 1개 이상 필요합니다.'; return false; }
   }
   // 지운 예산·분류의 내역은 이름을 남겨 두고 그대로 보여 줘요
   for (const e of data.entries) {
@@ -1012,7 +1063,7 @@ sheetDelete.addEventListener('click', () => {
   if (!editing && !editingRule) return;
   if (sheetDelete.dataset.armed !== '1') {
     sheetDelete.dataset.armed = '1';
-    sheetDelete.textContent = '한 번 더 누르면 지워요';
+    sheetDelete.textContent = '한 번 더 누르면 삭제됩니다';
     return;
   }
   if (mode === 'rule') {
@@ -1071,7 +1122,7 @@ sheet.addEventListener('click', (ev) => {
   else if (a === 'export') { exportData(); }
   else if (a === 'go-login') { localStorage.removeItem(LOCAL_KEY); closeSheet(); location.hash = '#login'; render(); }
   else if (a === 'logout') {
-    if (btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = '한 번 더 누르면 로그아웃'; return; }
+    if (btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = '한 번 더 누르면 로그아웃됩니다'; return; }
     localStorage.removeItem(LOCAL_KEY); closeSheet(); cloud().signOut && cloud().signOut();
   }
   else if (a === 'import') { document.getElementById('import-file').click(); }
@@ -1177,6 +1228,8 @@ app.addEventListener('click', (ev) => {
     if (typeFilter) document.querySelector('.filter-bar')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
   else if (a === 'filter-clear') { typeFilter = null; render(); }
+  else if (a === 'stat-kind') { statKind = btn.dataset.kind; typeFilter = null; render(); }
+  else if (a === 'open-settings-tab') { openSettings(); }
   else if (a === 'pick-day') {
     dayFilter = dayFilter === btn.dataset.day ? null : btn.dataset.day; render();
     if (dayFilter) document.querySelector('.filter-bar')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -1194,6 +1247,7 @@ app.addEventListener('click', (ev) => {
   else if (a === 'next') { viewStart = shiftPeriod(viewStart, 1); render(); }
 });
 document.getElementById('add-btn').addEventListener('click', () => { editing = null; openEntry(null, 'out'); });
+document.querySelector('.tabbar [data-action=open-settings-tab]').addEventListener('click', () => openSettings());
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); }); // 보던 달은 홈·가계부가 같이 써요
 window.addEventListener('storage', (ev) => { if (ev.key === KEY) { data = load(); render(); } });
 app.addEventListener('submit', (ev) => {
@@ -1202,12 +1256,12 @@ app.addEventListener('submit', (ev) => {
   const f = ev.target;
   const email = f.email.value.trim(), password = f.password.value;
   const err = document.getElementById('login-error');
-  if (!email || !password) { err.textContent = '이메일과 비밀번호를 적어 주세요.'; return; }
-  if (!window.budgetCloud) { err.textContent = '로그인 기능을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'; return; }
+  if (!email || !password) { err.textContent = '이메일과 비밀번호를 입력해 주세요.'; return; }
+  if (!window.budgetCloud) { err.textContent = '로그인 기능을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'; return; }
   const b = f.querySelector('button[type=submit]'); b.disabled = true; b.textContent = '로그인 중…';
   cloud().signIn(email, password).then((ok) => {
     if (ok) { location.hash = '#home'; document.activeElement && document.activeElement.blur && document.activeElement.blur(); render(); }
-    else { b.disabled = false; b.textContent = '로그인'; err.textContent = cloud().error || '로그인하지 못했어요.'; }
+    else { b.disabled = false; b.textContent = '로그인'; err.textContent = cloud().error || '로그인에 실패했습니다.'; }
   });
 });
 window.addEventListener('budget-cloud', () => { if (!sheet.open) render(); else if (mode === 'settings') { const el = sheetBody.querySelector('.account small'); if (el) el.textContent = cloud().sync || ''; } });
@@ -1256,11 +1310,11 @@ document.getElementById('import-file').addEventListener('change', async (ev) => 
     pendingImport = next;
     const box = document.getElementById('import-confirm');
     if (!box) return;
-    document.getElementById('import-msg').textContent = `이 파일에는 내역 ${next.entries.length}개가 있어요. 바꾸면 지금 기록은 이 파일 내용으로 바뀌어요.`;
+    document.getElementById('import-msg').textContent = `이 파일에는 내역 ${next.entries.length}건이 있습니다. 적용하면 현재 내역이 파일 내용으로 바뀝니다.`;
     box.hidden = false;
     box.querySelector('button').focus();
   } catch (e) {
-    sheetError.textContent = '이 파일은 불러올 수 없어요. 가계부에서 저장한 백업 파일인지 확인해 주세요.';
+    sheetError.textContent = '불러올 수 없는 파일입니다. 가계부에서 저장한 백업 파일인지 확인해 주세요.';
   }
 });
 

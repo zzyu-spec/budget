@@ -27,11 +27,11 @@ const ref = () => sdk.doc(fdb, 'users', auth.currentUser.uid, 'budget', 'current
 const setRev = (r) => { revision = r; localStorage.setItem(REV_KEY, String(r)); };
 const message = (e) => {
   const code = (e && e.code) || '';
-  if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found') || code.includes('invalid-email')) return '이메일이나 비밀번호가 맞지 않아요.';
-  if (code.includes('too-many-requests')) return '잠시 뒤에 다시 해 주세요.';
+  if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found') || code.includes('invalid-email')) return '이메일 또는 비밀번호가 올바르지 않습니다.';
+  if (code.includes('too-many-requests')) return '잠시 후 다시 시도해 주세요.';
   if (code.includes('network')) return '인터넷 연결을 확인해 주세요.';
-  if (code.includes('permission-denied')) return '서버 저장 권한이 아직 없어요. Firebase 규칙을 먼저 추가해 주세요.';
-  return '문제가 생겼어요. 잠시 뒤에 다시 해 주세요.';
+  if (code.includes('permission-denied')) return '서버 저장 권한이 없습니다. Firebase 규칙을 추가해 주세요.';
+  return '오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
 };
 
 async function signIn(email, password) {
@@ -39,7 +39,7 @@ async function signIn(email, password) {
   try {
     await sdk.setPersistence(auth, sdk.browserLocalPersistence);
     const cred = await sdk.signInWithEmailAndPassword(auth, email, password);
-    if (!cred.user.emailVerified) { await sdk.signOut(auth); cloud.error = '이메일 확인을 마친 계정만 쓸 수 있어요.'; emit(); return false; }
+    if (!cred.user.emailVerified) { await sdk.signOut(auth); cloud.error = '이메일 인증을 완료한 계정만 사용할 수 있습니다.'; emit(); return false; }
     return true;
   } catch (e) { cloud.error = message(e); emit(); return false; }
 }
@@ -99,7 +99,7 @@ async function push() {
     if (result.merged) app().replace(result.data);
     cloud.sync = '동기화됨';
   } catch (e) {
-    cloud.sync = e.code === 'too-big' ? '기록이 너무 커서 서버에 올리지 못했어요.' : message(e);
+    cloud.sync = e.code === 'too-big' ? '데이터가 너무 커서 서버에 저장하지 못했습니다.' : message(e);
   }
   pushing = false; emit();
   if (again) { again = false; push(); }

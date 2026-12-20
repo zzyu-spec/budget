@@ -9,6 +9,7 @@ const KEY = 'gagyebu.v1';
 const PALETTE = ['job', 'meet', 'lecture', 'otk', 'club', 'basic'];
 const WEEK = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
 const FIXED_TYPE = 'fixed'; // 늘 있는 '고정지출' 지출 분류
+const EVERY = [1, 2, 3, 4, 6, 12]; // 반복 주기(달)
 
 const ICON = {
   gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
@@ -67,7 +68,7 @@ function defaults() {
   const categories = DEFAULT_CATS.map(([name, budget]) => ({ id: uid(), name, budget }));
   const t = defaultTypes(categories);
   return {
-    v: 2, typeSet: TYPE_SET, startDay: 1, categories, fixed: [], entries: [], deleted: {}, setRev: 0,
+    v: 2, typeSet: TYPE_SET, nameSet: 1, startDay: 1, categories, fixed: [], entries: [], deleted: {}, setRev: 0,
     outTypes: t.out, inTypes: t.inc, typeBudget: t.typeBudget,
     last: { out: null, in: null }
   };
@@ -87,7 +88,18 @@ function load() {
     return normalize(JSON.parse(raw)) || defaults();
   } catch (e) { return defaults(); }
 }
-function normalize(d) { const n = normalizeBase(d); return n ? migrateTypes(n) : n; }
+function normalize(d) { const n = normalizeBase(d); return n ? migrateNames(migrateTypes(n)) : n; }
+/* 예전에는 이름 칸이 없어서 메모에 이름을 적었어요 (위플에서 온 건 '내역 · 메모').
+   한 번만 ' · ' 앞은 이름으로, 뒤는 메모로 나눠요. */
+function migrateNames(d) {
+  if ((d.nameSet || 0) >= 1) return d;
+  const entries = d.entries.map((e) => {
+    if (e.name || !e.memo) return e;
+    const i = e.memo.indexOf(' · ');
+    return i < 0 ? { ...e, name: e.memo.slice(0, 40), memo: '' } : { ...e, name: e.memo.slice(0, i).slice(0, 40), memo: e.memo.slice(i + 3) };
+  });
+  return { ...d, entries, nameSet: 1 };
+}
 function normalizeBase(d) {
   if (!d || typeof d !== 'object' || !Array.isArray(d.categories) || !Array.isArray(d.entries)) return null;
   const toInt = (n) => Math.max(0, Math.round(Number(n) || 0));
@@ -112,7 +124,7 @@ function normalizeBase(d) {
   if (!(FIXED_TYPE in typeBudget)) typeBudget[FIXED_TYPE] = '';
   return {
     v: 2,
-    typeSet: Number(d.typeSet) || 0,
+    typeSet: Number(d.typeSet) || 0, nameSet: Number(d.nameSet) || 0,
     startDay: 1, // 한 달은 늘 1일부터 (혜준 님 2026-12-20)
     categories,
     // 반복 지출 (고정지출). start·end는 'YYYY-MM', 그 사이 달마다 day일에 저절로 적혀요
@@ -125,6 +137,7 @@ function normalizeBase(d) {
       return {
         id: String(f.id || uid()), name: String(f.name).slice(0, 30), amount: toInt(f.amount),
         day: f.day ? Math.min(31, Math.max(1, toInt(f.day))) : 1,
+        every: EVERY.includes(Number(f.every)) ? Number(f.every) : 1, // 몇 달마다 (12면 매년)
         start, end, type: f.type ? String(f.type) : FIXED_TYPE, cat: f.cat ? String(f.cat) : ''
       };
     }),
@@ -133,7 +146,7 @@ function normalizeBase(d) {
       type: String(e.type || ''), typeName: String(e.typeName || ''),
       cat: String(e.cat || ''), catName: String(e.catName || ''),
       fixedId: e.fixedId ? String(e.fixedId) : '',
-      memo: String(e.memo || '').slice(0, 100), at: Number(e.at) || 0, u: Number(e.u) || 0
+      name: String(e.name || '').slice(0, 40), memo: String(e.memo || '').slice(0, 100), at: Number(e.at) || 0, u: Number(e.u) || 0
     })).filter((e) => !(d.deleted && d.deleted[e.id])),
     outTypes, inTypes, typeBudget,
     deleted: d.deleted && typeof d.deleted === 'object' ? { ...d.deleted } : {},
@@ -143,7 +156,7 @@ function normalizeBase(d) {
 }
 let data = load();
 // 분류를 새 목록으로 바꾼 직후면 바로 저장해 둬요
-try { const raw = JSON.parse(localStorage.getItem(KEY) || 'null'); if (raw && (raw.typeSet || 0) < TYPE_SET) save(true); } catch (e) { /* 그냥 둬요 */ }
+try { const raw = JSON.parse(localStorage.getItem(KEY) || 'null'); if (raw && ((raw.typeSet || 0) < TYPE_SET || (raw.nameSet || 0) < 1)) save(true); } catch (e) { /* 그냥 둬요 */ }
 // silent: 서버에서 받은 걸 저장할 때는 다시 올리지 않아요
 function save(silent) {
   try { localStorage.setItem(KEY, JSON.stringify(data)); if (!silent) window.dispatchEvent(new CustomEvent('budget-saved')); }
@@ -246,9 +259,13 @@ function typeLabel(e) {
 }
 function catLabel(e) { const c = catOf(e.cat); return c ? c.name : e.catName; }
 const monthOf = (p) => p.from.slice(0, 7);
-const nextMonth = (m) => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${pad(mo + 1)}`; };
+const addMonths = (m, n) => { const [y, mo] = m.split('-').map(Number); const t = y * 12 + (mo - 1) + n; return `${Math.floor(t / 12)}-${pad((t % 12) + 1)}`; };
+const monthsBetween = (a, b) => { const [y1, m1] = a.split('-').map(Number), [y2, m2] = b.split('-').map(Number); return (y2 - y1) * 12 + (m2 - m1); };
+const everyLabel = (n) => (n === 12 ? '매년' : n === 1 ? '매달' : `${n}달마다`);
+// '매달 20일', '3달마다 20일', '매년 3월 20일'
+function cycleText(f) { return f.every === 12 ? `매년 ${monthName(f.start)} ${f.day}일` : `${everyLabel(f.every)} ${f.day}일`; }
 const monthName = (m) => `${Number(m.slice(5))}월`;
-function fixedIn(p) { const m = monthOf(p); return data.fixed.filter((f) => f.start <= m && (!f.end || m <= f.end)); }
+function fixedIn(p) { const m = monthOf(p); return data.fixed.filter((f) => f.start <= m && (!f.end || m <= f.end) && monthsBetween(f.start, m) % (f.every || 1) === 0); }
 function dayIn(m, day) { const [y, mo] = m.split('-').map(Number); return new Date(y, mo - 1, Math.min(day || 1, new Date(y, mo, 0).getDate())); }
 /* 반복 지출: 시작한 달부터 오늘까지, 그날이 지났는데 아직 안 적힌 달이 있으면 적어 둬요.
    id를 반복 id + 달로 만들어서 두 기기가 같이 적어도 하나로 합쳐져요. u는 1이라 손으로 고친 쪽이 늘 이겨요. */
@@ -259,7 +276,7 @@ function ensureRepeats() {
     if (!f.amount) continue; // 금액이 미정이면 직접 적을 때까지 기다려요
     const last = f.end && f.end < nowM ? f.end : nowM;
     let m = f.start;
-    for (let i = 0; m <= last && i < 120; i++, m = nextMonth(m)) {
+    for (let i = 0; m <= last && i < 120; i++, m = addMonths(m, f.every || 1)) {
       const d = dayIn(m, f.day);
       if (d > t) continue;
       const id = `r-${f.id}-${m}`;
@@ -267,7 +284,7 @@ function ensureRepeats() {
       const tp = typeOf(f.type, 'out') ? f.type : FIXED_TYPE;
       const c = catOf(f.cat);
       data.entries.push({
-        id, kind: 'out', date: ymd(d), amount: f.amount, memo: f.name, type: tp, typeName: typeOf(tp, 'out').name,
+        id, kind: 'out', date: ymd(d), amount: f.amount, name: f.name, memo: '', type: tp, typeName: typeOf(tp, 'out').name,
         cat: c ? c.id : '', catName: c ? c.name : '', fixedId: f.id, at: d.getTime(), u: 1
       });
       added++;
@@ -305,6 +322,7 @@ const app = document.getElementById('app');
 let route = 'home';
 let viewStart = periodStartOf(today());
 let showAllTypes = false;
+let typeFilter = null; // 가계부 탭에서 고른 지출 분류 이름 (null이면 다 보기)
 
 const cloud = () => window.budgetCloud || { state: 'loading' };
 const LOCAL_KEY = 'budget:local'; // 로그인 없이 이 기기에서만 쓰기
@@ -355,9 +373,9 @@ function renderFixed(p, list) {
       if (paid) paidTotal += paid.amount;
       if (amt) total += amt; else unknown++;
       const until = f.end ? ` · ${monthName(f.end)}까지` : '';
-      const note = paid ? `${ICON.check}${parse(paid.date).getDate()}일에 나감${until}` : `매달 ${f.day}일${until}`;
+      const note = paid ? `${ICON.check}${parse(paid.date).getDate()}일에 나감${until}` : `${cycleText(f)}${until}`;
       const money = amt ? `${won(amt)}원` : '?원';
-      return `<button type="button" class="fixed-row${paid ? ' paid' : ''}" data-fixed="${esc(f.id)}" aria-label="${esc(f.name)} ${amt ? money : '금액 아직 모름'}, ${paid ? '나감' : `매달 ${f.day}일`}${until ? ', ' + monthName(f.end) + '까지' : ''}, 눌러서 고치기">
+      return `<button type="button" class="fixed-row${paid ? ' paid' : ''}" data-fixed="${esc(f.id)}" aria-label="${esc(f.name)} ${amt ? money : '금액 아직 모름'}, ${paid ? '나감' : cycleText(f)}${until ? ', ' + monthName(f.end) + '까지' : ''}, 눌러서 고치기">
         <span class="fx-name"><span>${esc(f.name)}</span><small class="num">${note}</small></span>
         <b class="num${amt ? '' : ' tbd'}">${money}</b>
       </button>`;
@@ -426,7 +444,7 @@ function renderHome() {
     </section>
 
     <section class="section" aria-labelledby="cat-h">
-      <div class="row"><h2 id="cat-h">예산별 남은 돈</h2><button type="button" class="link-btn" data-action="settings">예산 고치기</button></div>
+      <div class="row"><h2 id="cat-h">예산별 남은 돈</h2><button type="button" class="link-btn" data-action="settings" data-page="budget">예산 고치기</button></div>
       ${cats ? `<div class="card cats">${cats}</div>` : `<p class="empty">아직 예산이 없어요.<br>예산 고치기에서 만들어 주세요.</p>`}
     </section>
     ${renderFixed(p, s.list)}`;
@@ -436,20 +454,22 @@ function renderList() {
   const p = periodOf(viewStart);
   const s = stats(p);
   const isNow = ymd(viewStart) === ymd(periodStartOf(today()));
-  const list = s.list.slice().sort((a, b) => (a.date === b.date ? b.at - a.at : a.date < b.date ? 1 : -1));
+  const shown = typeFilter ? s.list.filter((e) => e.kind === 'out' && typeLabel(e).name === typeFilter) : s.list;
+  const list = shown.slice().sort((a, b) => (a.date === b.date ? b.at - a.at : a.date < b.date ? 1 : -1));
   const groups = [];
   for (const e of list) {
     const last = groups[groups.length - 1];
     if (last && last.date === e.date) last.items.push(e); else groups.push({ date: e.date, items: [e] });
   }
   const allTypes = Object.entries(s.byType).sort((a, b) => b[1].amount - a[1].amount);
-  const types = showAllTypes ? allTypes : allTypes.slice(0, 5);
+  let types = showAllTypes ? allTypes : allTypes.slice(0, 5);
+  if (typeFilter && !types.some(([n]) => n === typeFilter)) { const hit = allTypes.find(([n]) => n === typeFilter); if (hit) types = [...types, hit]; }
   const more = allTypes.length > 5 ? `<button type="button" class="link-btn" data-action="toggle-types" aria-expanded="${showAllTypes}">${showAllTypes ? '접기' : `${allTypes.length - 5}개 더 보기`}</button>` : '';
   const typeCard = types.length ? `
     <section class="section" aria-labelledby="ty-h">
       <div class="row"><h2 id="ty-h">어디에 썼나요</h2>${more}</div>
       <div class="card type-grid">${types.map(([name, v]) => `
-        <div class="type-row"><span class="chip c-${v.color}">${esc(name)}</span><span class="bar thin" aria-hidden="true"><i style="width:${pct(v.amount, s.spentAll)}%"></i></span><b class="num">${won(v.amount)}원</b></div>`).join('')}
+        <button type="button" class="type-row${typeFilter === name ? ' on' : ''}" data-action="filter-type" data-name="${esc(name)}" aria-pressed="${typeFilter === name}" aria-label="${esc(name)} ${won(v.amount)}원, 눌러서 ${typeFilter === name ? '다 보기' : '이 분류만 보기'}"><span class="chip c-${v.color}">${esc(name)}</span><span class="bar thin" aria-hidden="true"><i style="width:${pct(v.amount, s.spentAll)}%"></i></span><b class="num">${won(v.amount)}원</b></button>`).join('')}
       </div>
     </section>` : '';
 
@@ -464,14 +484,16 @@ function renderList() {
         const t = typeLabel(e);
         const c = catLabel(e);
         const sub = e.kind === 'in' ? (c ? `${c}에 더함` : '') : (c ? `${c}에서` : '');
-        return `<button type="button" class="entry" data-entry="${esc(e.id)}" aria-label="${e.kind === 'in' ? '수입' : '지출'} ${esc(t.name)} ${won(e.amount)}원${e.memo ? ', ' + esc(e.memo) : ''} 고치기">
+        const title = e.name || e.memo || t.name;
+        const small = [e.name ? e.memo : '', sub].filter(Boolean).join(' · ');
+        return `<button type="button" class="entry" data-entry="${esc(e.id)}" aria-label="${e.kind === 'in' ? '수입' : '지출'} ${esc(t.name)} ${esc(title)} ${won(e.amount)}원${small ? ', ' + esc(small) : ''} 고치기">
           <span class="chip c-${t.color}">${esc(t.name)}</span>
-          <span class="memo"><span class="${e.memo ? '' : 'none'}">${esc(e.memo)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</span>
+          <span class="memo"><span>${esc(title)}</span>${small ? `<small>${esc(small)}</small>` : ''}</span>
           <b class="num${e.kind === 'in' ? ' inc' : ''}">${e.kind === 'in' ? '+' : ''}${won(e.amount)}원</b>
         </button>`;
       }).join('')}</div>
     </section>`;
-  }).join('') : `<p class="empty">${isNow ? '아직 적은 내역이 없어요.<br>가운데 + 버튼으로 적어 보세요.' : '이 달에는 적은 내역이 없어요.'}</p>`;
+  }).join('') : typeFilter ? `<p class="empty">이 달에는 ${esc(typeFilter)}에 쓴 내역이 없어요.</p>` : `<p class="empty">${isNow ? '아직 적은 내역이 없어요.<br>가운데 + 버튼으로 적어 보세요.' : '이 달에는 적은 내역이 없어요.'}</p>`;
 
   return `
     <header class="head">
@@ -492,6 +514,7 @@ function renderList() {
       </div>
     </section>
     ${typeCard}
+    ${typeFilter ? `<div class="filter-bar"><button type="button" class="filter-chip" data-action="filter-clear">${esc(typeFilter)}만 보는 중 ${ICON.x}</button><span class="muted num">${won(list.reduce((a, e) => a + e.amount, 0))}원 · ${list.length}건</span></div>` : ''}
     ${body}`;
 }
 
@@ -502,13 +525,21 @@ const sheetTitle = document.getElementById('sheet-title');
 const sheetBody = document.getElementById('sheet-body');
 const sheetError = document.getElementById('sheet-error');
 const sheetDelete = document.getElementById('sheet-delete');
+const sheetBack = document.getElementById('sheet-back');
+const sheetActions = sheet.querySelector('.sheet-actions');
+let settingsPage = null;
 let mode = null;
 let editing = null;
 let editingRule = null; // 고치는 반복 지출
+let repKeep = null;
 let pendingImport = null;
 
-function openSheet(title, html, m) {
+function openSheet(title, html, m, opt = {}) {
+  if (mode !== 'entry' || m !== 'entry') repKeep = null;
   mode = m;
+  settingsPage = opt.page || null;
+  sheetBack.hidden = !opt.back;
+  sheetActions.hidden = !!opt.noActions;
   sheetTitle.textContent = title;
   sheetBody.innerHTML = html;
   sheetError.textContent = '';
@@ -529,8 +560,8 @@ function openEntry(id, kind, opts = {}) {
   const pre = opts.preset || null;
   const k = kind || (e ? e.kind : 'out');
   const types = k === 'in' ? data.inTypes : outTypesAll();
-  const v = opts.keep || (e ? { amount: won(e.amount), date: e.date, memo: e.memo }
-    : pre ? { amount: pre.amount ? won(pre.amount) : '', date: pre.date, memo: pre.memo } : { amount: '', date: ymd(today()), memo: '' });
+  const v = opts.keep || (e ? { amount: won(e.amount), date: e.date, name: e.name || '', memo: e.memo }
+    : pre ? { amount: pre.amount ? won(pre.amount) : '', date: pre.date, name: pre.name || '', memo: pre.memo || '' } : { amount: '', date: ymd(today()), name: '', memo: '' });
   const sameKind = e && e.kind === k;
   const selType = sameKind ? e.type : pre ? pre.type : (typeOf(data.last[k], k) ? data.last[k] : (types[0] && types[0].id));
   let typeChips = types.map((t) => `<label><input type="radio" name="type" value="${esc(t.id)}"${t.id === selType ? ' checked' : ''}><span>${esc(t.name)}</span></label>`).join('');
@@ -549,18 +580,22 @@ function openEntry(id, kind, opts = {}) {
   const fixedId = e ? e.fixedId : (pre ? pre.fixedId : '');
   const rule = fixedId ? data.fixed.find((f) => f.id === fixedId) : null;
   const repOn = !!(opts.keep ? opts.keep.repeat : (pre && pre.repeat));
+  const keepEvery = opts.keep && EVERY.includes(Number(opts.keep.every)) ? Number(opts.keep.every) : 1;
   const repeatHtml = k !== 'out' ? '' : rule
-    ? `<p class="rep-note">매달 ${rule.day}일에 반복되는 지출이에요. <button type="button" class="link-btn inline" data-action="open-rule" data-id="${esc(rule.id)}">반복 고치기</button></p>`
+    ? `<p class="rep-note">${cycleText(rule)}에 반복되는 지출이에요. <button type="button" class="link-btn inline" data-action="open-rule" data-id="${esc(rule.id)}">반복 고치기</button></p>`
     : `<div class="field rep">
         <span>반복</span>
         <div class="seg mini" role="group" aria-label="반복">
           <button type="button" data-action="rep-off" aria-pressed="${!repOn}">안 함</button>
-          <button type="button" data-action="rep-on" aria-pressed="${repOn}">매달</button>
+          <button type="button" data-action="rep-on" aria-pressed="${repOn}">반복</button>
         </div>
         <input type="hidden" name="repeat" value="${repOn ? '1' : ''}">
         <div class="rep-more"${repOn ? '' : ' hidden'}>
-          <label class="field"><span>끝나는 달 <small>비워 두면 계속</small></span><input name="end" type="month" value="${esc(opts.keep ? opts.keep.end || '' : '')}"></label>
-          <p class="help">고른 날짜에 맞춰 매달 그날 저절로 적어요. 금액을 비워 두면 ?원으로 두고, 나가는 날 홈의 고정지출에서 그 달 금액만 적으면 돼요.</p>
+          <div class="field-row">
+            <label class="field"><span>주기</span><select name="every">${EVERY.map((n) => `<option value="${n}"${n === keepEvery ? ' selected' : ''}>${everyLabel(n)}</option>`).join('')}</select></label>
+            <label class="field"><span>끝나는 달 <small>비우면 계속</small></span><input name="end" type="month" value="${esc(opts.keep ? opts.keep.end || '' : '')}"></label>
+          </div>
+          <p class="help">고른 날짜를 시작으로 주기마다 그날 저절로 적어요. 금액을 비워 두면 ?원으로 두고, 나가는 날 홈의 고정지출에서 그 달 금액만 적으면 돼요.</p>
         </div>
       </div>`;
 
@@ -574,6 +609,7 @@ function openEntry(id, kind, opts = {}) {
     <label class="field"><span>금액</span>
       <div class="amount-wrap"><input id="f-amount" name="amount" type="text" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(v.amount)}"><span aria-hidden="true">원</span></div>
     </label>
+    <label class="field"><span>${k === 'in' ? '수입명' : '지출명'}</span><input name="name" type="text" maxlength="40" autocomplete="off" placeholder="${k === 'in' ? '예: 12월 월급' : '예: 점심, 맥북'}" value="${esc(v.name || '')}"></label>
     <fieldset class="field"><legend>분류</legend><div class="opt-grid">${typeChips}</div></fieldset>
     <fieldset class="field"><legend>${k === 'in' ? '예산에 더할까요' : '어느 예산에서 뺄까요'}</legend><div class="opt-grid" id="cat-chips">${catChips}</div></fieldset>
     <div class="field-row">
@@ -599,16 +635,18 @@ function openRule(id) {
   const m = monthOf(p);
   const paid = entriesIn(p).find((e) => e.fixedId === f.id);
   openSheet('고정지출 고치기', `
-    <label class="field"><span>이름</span><input name="name" type="text" maxlength="30" value="${esc(f.name)}"></label>
+    <label class="field"><span>지출명</span><input name="name" type="text" maxlength="30" value="${esc(f.name)}"></label>
     <label class="field"><span>금액</span>
       <div class="amount-wrap"><input id="f-amount" name="amount" type="text" inputmode="numeric" autocomplete="off" placeholder="?" value="${f.amount ? esc(won(f.amount)) : ''}"><span aria-hidden="true">원</span></div>
     </label>
     ${paid ? `<button type="button" class="btn ghost small" data-action="open-paid" data-id="${esc(paid.id)}">${esc(monthName(m))}에 적힌 기록 보기</button>`
       : `<button type="button" class="btn ghost small" data-action="record-rule" data-id="${esc(f.id)}">${esc(monthName(m))} 금액 적기</button>`}
     <div class="field-row">
-      <label class="field"><span>매달 나가는 날</span><div class="amount-wrap day"><input name="day" type="text" inputmode="numeric" maxlength="2" value="${f.day}"><span aria-hidden="true">일</span></div></label>
-      <label class="field"><span>끝나는 달 <small>비워 두면 계속</small></span><input name="end" type="month" value="${esc(f.end || '')}"></label>
+      <label class="field"><span>주기</span><select name="every">${EVERY.map((n) => `<option value="${n}"${n === f.every ? ' selected' : ''}>${everyLabel(n)}</option>`).join('')}</select></label>
+      <label class="field"><span>나가는 날</span><div class="amount-wrap day"><input name="day" type="text" inputmode="numeric" maxlength="2" value="${f.day}"><span aria-hidden="true">일</span></div></label>
     </div>
+    <label class="field"><span>끝나는 달 <small>비워 두면 계속</small></span><input name="end" type="month" value="${esc(f.end || '')}"></label>
+    <p class="help">${esc(f.start.slice(0, 4))}년 ${esc(monthName(f.start))}부터 시작했어요. 주기는 이 달부터 세요.</p>
     <fieldset class="field"><legend>분류</legend><div class="opt-grid">${typeChips}</div></fieldset>
     <fieldset class="field"><legend>어느 예산에서 뺄까요</legend><div class="opt-grid">${catChips}</div></fieldset>
     <p class="help">금액을 비워 두면 ?원으로 두고, 나가는 날 그 달 금액만 적으면 돼요. 바꾼 내용은 다음에 적힐 때부터 반영돼요. 끝나는 달을 고르면 그 뒤에 적힌 기록은 지워요.</p>
@@ -626,7 +664,8 @@ function submitRule() {
   if (day < 1 || day > 31) { sheetError.textContent = '나가는 날은 1일에서 31일 사이로 적어 주세요.'; return false; }
   if (end && !/^\d{4}-\d{2}$/.test(end)) { sheetError.textContent = '끝나는 달을 다시 골라 주세요.'; return false; }
   if (end && end < f.start) { sheetError.textContent = `끝나는 달은 시작한 ${f.start.slice(0, 4)}년 ${monthName(f.start)}부터 고를 수 있어요.`; return false; }
-  Object.assign(f, { name, amount, day, end: end || null, type: String(fd.get('type') || FIXED_TYPE), cat: String(fd.get('cat') || '') });
+  const every = EVERY.includes(Number(fd.get('every'))) ? Number(fd.get('every')) : 1;
+  Object.assign(f, { name, amount, day, every, end: end || null, type: String(fd.get('type') || FIXED_TYPE), cat: String(fd.get('cat') || '') });
   if (f.end) dropAfter(f.id, f.end);
   data.setRev = Date.now();
   save();
@@ -651,42 +690,72 @@ function catRow(c) {
 function typeChipEdit(t) {
   return `<span class="type-edit" data-id="${t ? esc(t.id) : ''}"><input type="text" data-k="name" maxlength="12" placeholder="새 분류" aria-label="분류 이름" value="${t ? esc(t.name) : ''}"><button type="button" class="x" data-action="remove-type" aria-label="이 분류 지우기">${ICON.x}</button></span>`;
 }
-function openSettings(focus) {
+/* 설정: 첫 화면은 목록, 누르면 칸마다 따로 열려요 */
+const THEME_KEY = 'budget:theme';
+const THEMES = [['system', '시스템 따라'], ['light', '라이트'], ['dark', '다크']];
+function themeNow() { const t = localStorage.getItem(THEME_KEY); return t === 'light' || t === 'dark' ? t : 'system'; }
+function applyTheme(t) {
+  const root = document.documentElement;
+  if (t === 'light' || t === 'dark') root.dataset.theme = t; else delete root.dataset.theme;
+  const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#0E1120' : '#F3F4F8'));
+}
+applyTheme(themeNow());
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(themeNow()));
+
+function setRow(page, title, detail) {
+  return `<button type="button" class="set-row" data-action="set-page" data-page="${page}"><span>${esc(title)}</span><span class="muted">${esc(detail)}</span>${ICON.next}</button>`;
+}
+function openSettings(page) {
   editing = null;
   const c = cloud();
-  const account = c.state === 'signedIn'
-    ? `<div class="set-group">
-      <h3>계정</h3>
-      <div class="account"><span><b>${esc(c.email)}</b><small>${esc(c.sync || '')}</small></span><button type="button" class="btn ghost small" data-action="logout">로그아웃</button></div>
-    </div>`
-    : `<div class="set-group">
-      <h3>계정</h3>
-      <p class="help">로그인하지 않아서 이 기기에만 저장돼요.</p>
-      <button type="button" class="btn primary small" data-action="go-login">하루결 계정으로 로그인</button>
-    </div>`;
-  openSheet('설정', `
-    ${account}
-    <div class="set-group" id="set-budget">
-      <h3>예산</h3>
+  if (!page) {
+    const budgetSum = data.categories.reduce((a, x) => a + x.budget, 0);
+    const theme = THEMES.find(([k]) => k === themeNow())[1];
+    openSheet('설정', `
+      <div class="set-list">
+        ${setRow('account', '계정', c.state === 'signedIn' ? (c.email || '로그인함') : '이 기기에만 저장')}
+        ${setRow('budget', '예산', `${data.categories.length}개 · ${won(budgetSum)}원`)}
+        ${setRow('out', '지출 분류', `${data.outTypes.length + 1}개`)}
+        ${setRow('in', '수입 분류', `${data.inTypes.length}개`)}
+      </div>
+      <div class="set-list">
+        ${setRow('theme', '화면 모드', theme)}
+        ${setRow('backup', '백업', '파일로 저장·불러오기')}
+      </div>`, 'settings', { noActions: true });
+    return;
+  }
+  const sub = (title, html, opt = {}) => openSheet(title, html, 'settings', { back: true, page, ...opt });
+  if (page === 'account') {
+    sub('계정', c.state === 'signedIn'
+      ? `<div class="account"><span><b>${esc(c.email)}</b><small>${esc(c.sync || '')}</small></span><button type="button" class="btn ghost small" data-action="logout">로그아웃</button></div>
+         <p class="help">하루결 계정으로 로그인해서 폰·아이패드 어디서든 같은 기록을 봐요.</p>`
+      : `<p class="help">로그인하지 않아서 이 기기에만 저장돼요.</p>
+         <button type="button" class="btn primary small" data-action="go-login">하루결 계정으로 로그인</button>`, { noActions: true });
+  } else if (page === 'budget') {
+    sub('예산', `
       <p class="help">한 달에 쓸 돈을 나눠 두는 칸이에요. 홈에서 예산마다 남은 돈을 보여 줘요.</p>
       <div class="edit-head" aria-hidden="true"><span>이름</span><span>한 달 예산</span></div>
       <div id="cat-rows" class="set-group">${data.categories.map(catRow).join('')}</div>
-      <button type="button" class="add-row" data-action="add-cat">+ 예산 추가</button>
-    </div>
-    <div class="set-group">
-      <h3>지출 분류</h3>
+      <button type="button" class="add-row" data-action="add-cat">+ 예산 추가</button>`);
+  } else if (page === 'out') {
+    sub('지출 분류', `
       <p class="help">식사, 쇼핑처럼 어디에 썼는지 고르는 이름이에요. '고정지출' 분류는 늘 있어요.</p>
       <div id="out-types" class="type-edits">${data.outTypes.map(typeChipEdit).join('')}</div>
-      <button type="button" class="add-row" data-action="add-type" data-list="out-types">+ 분류 추가</button>
-    </div>
-    <div class="set-group">
-      <h3>수입 분류</h3>
+      <button type="button" class="add-row" data-action="add-type" data-list="out-types">+ 분류 추가</button>`);
+  } else if (page === 'in') {
+    sub('수입 분류', `
+      <p class="help">월급, 용돈처럼 어디서 들어왔는지 고르는 이름이에요.</p>
       <div id="in-types" class="type-edits">${data.inTypes.map(typeChipEdit).join('')}</div>
-      <button type="button" class="add-row" data-action="add-type" data-list="in-types">+ 분류 추가</button>
-    </div>
-    <div class="set-group">
-      <h3>백업</h3>
-      <p class="help">기록은 이 기기의 브라우저에만 있어요. 가끔 파일로 저장해 두세요.</p>
+      <button type="button" class="add-row" data-action="add-type" data-list="in-types">+ 분류 추가</button>`);
+  } else if (page === 'theme') {
+    const t = themeNow();
+    sub('화면 모드', `
+      <div class="seg three" role="group" aria-label="화면 모드">${THEMES.map(([k, label]) => `<button type="button" data-action="theme" data-theme="${k}" aria-pressed="${k === t}">${label}</button>`).join('')}</div>
+      <p class="help">시스템 따라는 폰 설정에 맞춰 바뀌어요. 이 기기에만 적용돼요.</p>`, { noActions: true });
+  } else if (page === 'backup') {
+    sub('백업', `
+      <p class="help">로그인하면 서버에도 저장되지만, 가끔 파일로도 저장해 두면 좋아요.</p>
       <div class="backup">
         <button type="button" class="btn ghost small" data-action="export">파일로 저장</button>
         <button type="button" class="btn ghost small" data-action="import">불러오기</button>
@@ -694,8 +763,8 @@ function openSettings(focus) {
       <div id="import-confirm" class="import-confirm" hidden>
         <p id="import-msg"></p>
         <button type="button" class="btn primary small" data-action="import-apply">이 파일로 바꾸기</button>
-      </div>
-    </div>`, 'settings');
+      </div>`, { noActions: true });
+  }
 }
 
 const digits = (s) => Number(String(s).replace(/[^\d]/g, '')) || 0;
@@ -714,8 +783,9 @@ function submitEntry() {
   const t = typeOf(type, kind);
   const c = catOf(cat);
   const memo = String(fd.get('memo') || '').trim().slice(0, 100);
+  const name = String(fd.get('name') || '').trim().slice(0, 40);
   const fields = {
-    kind, amount, date, memo, type, cat,
+    kind, amount, date, name, memo, type, cat,
     fixedId: kind === 'out' ? String(fd.get('fixedId') || '') : '',
     typeName: t ? t.name : (editing ? editing.typeName : ''),
     catName: c ? c.name : (cat && editing ? editing.catName : '')
@@ -726,10 +796,11 @@ function submitEntry() {
     const start = date.slice(0, 7);
     if (end && !/^\d{4}-\d{2}$/.test(end)) { sheetError.textContent = '끝나는 달을 다시 골라 주세요.'; return false; }
     if (end && end < start) { sheetError.textContent = '끝나는 달은 날짜와 같은 달이거나 그 뒤로 골라 주세요.'; return false; }
-    const rule = { id: uid(), name: (memo || (t ? t.name : '고정지출')).slice(0, 30), amount, day: parse(date).getDate(), start, end: end || null, type, cat };
+    const every = EVERY.includes(Number(fd.get('every'))) ? Number(fd.get('every')) : 1;
+    const rule = { id: uid(), name: (name || (t ? t.name : '고정지출')).slice(0, 30), amount, every, day: parse(date).getDate(), start, end: end || null, type, cat };
     data.fixed.push(rule);
     fields.fixedId = rule.id;
-    if (!memo) fields.memo = rule.name;
+    if (!name) fields.name = rule.name;
     data.setRev = Date.now();
     if (!amount) { save(); return true; } // 금액 미정: 반복만 만들고 기록은 나중에
   }
@@ -754,19 +825,26 @@ function readTypes(listId, old, color) {
 }
 
 function submitSettings() {
-  const cats = [];
-  for (const row of sheetBody.querySelectorAll('#cat-rows .edit-row')) {
-    const name = row.querySelector('[data-k=name]').value.trim();
-    const budget = digits(row.querySelector('[data-k=budget]').value);
-    if (!name && !budget) continue;
-    if (!name) { sheetError.textContent = '이름이 빈 예산이 있어요.'; row.querySelector('[data-k=name]').focus(); return false; }
-    const old = catOf(row.dataset.id);
-    cats.push({ id: old ? old.id : uid(), name, budget });
+  let cats = data.categories, outTypes = data.outTypes, inTypes = data.inTypes;
+  if (sheetBody.querySelector('#cat-rows')) {
+    cats = [];
+    for (const row of sheetBody.querySelectorAll('#cat-rows .edit-row')) {
+      const name = row.querySelector('[data-k=name]').value.trim();
+      const budget = digits(row.querySelector('[data-k=budget]').value);
+      if (!name && !budget) continue;
+      if (!name) { sheetError.textContent = '이름이 빈 예산이 있어요.'; row.querySelector('[data-k=name]').focus(); return false; }
+      const old = catOf(row.dataset.id);
+      cats.push({ id: old ? old.id : uid(), name, budget });
+    }
   }
-  const outTypes = readTypes('out-types', data.outTypes);
-  const inTypes = readTypes('in-types', data.inTypes, 'job');
-  if (!outTypes.length) { sheetError.textContent = '지출 분류가 하나는 있어야 해요.'; return false; }
-  if (!inTypes.length) { sheetError.textContent = '수입 분류가 하나는 있어야 해요.'; return false; }
+  if (sheetBody.querySelector('#out-types')) {
+    outTypes = readTypes('out-types', data.outTypes);
+    if (!outTypes.length) { sheetError.textContent = '지출 분류가 하나는 있어야 해요.'; return false; }
+  }
+  if (sheetBody.querySelector('#in-types')) {
+    inTypes = readTypes('in-types', data.inTypes, 'job');
+    if (!inTypes.length) { sheetError.textContent = '수입 분류가 하나는 있어야 해요.'; return false; }
+  }
   // 지운 예산·분류의 내역은 이름을 남겨 두고 그대로 보여 줘요
   for (const e of data.entries) {
     const c = catOf(e.cat); if (c) e.catName = c.name;
@@ -790,6 +868,7 @@ function submitSettings() {
 sheetForm.addEventListener('submit', (ev) => {
   ev.preventDefault();
   const ok = mode === 'entry' ? submitEntry() : mode === 'settings' ? submitSettings() : mode === 'rule' ? submitRule() : true;
+  if (ok && mode === 'settings') { render(); openSettings(); return; } // 저장하면 설정 목록으로 돌아가요
   if (ok) { closeSheet(); render(); }
 });
 // 지우기는 한 번 더 눌러야 해요 (브라우저 확인 창 없이)
@@ -821,8 +900,18 @@ sheet.addEventListener('click', (ev) => {
     const k = a === 'kind-in' ? 'in' : 'out';
     if (sheetForm.elements.kind.value === k) return;
     const el = sheetForm.elements;
-    const keep = { amount: el.amount.value, date: el.date.value, memo: el.memo.value, repeat: el.repeat ? el.repeat.value === '1' : false, end: el.end ? el.end.value : '' };
+    // 수입 화면에는 반복이 없어서, 지출에서 고른 반복은 따로 들고 있다가 돌아오면 다시 넣어요
+    if (el.repeat) repKeep = { repeat: el.repeat.value === '1', every: el.every.value, end: el.end.value };
+    const keep = { amount: el.amount.value, date: el.date.value, name: el.namedItem('name').value, memo: el.memo.value, ...(repKeep || {}) };
     openEntry(null, k, { keep });
+  }
+  else if (a === 'set-page') { openSettings(btn.dataset.page); }
+  else if (a === 'set-menu') { openSettings(); }
+  else if (a === 'theme') {
+    const t = btn.dataset.theme;
+    if (t === 'system') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, t);
+    applyTheme(t);
+    sheetBody.querySelectorAll('[data-action=theme]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
   }
   else if (a === 'rep-on' || a === 'rep-off') { setRepeat(a === 'rep-on'); sheetForm.elements.repeat.dataset.touched = '1'; }
   else if (a === 'open-rule') { openRule(btn.dataset.id); } // 시트를 닫지 않고 내용만 바꿔요 (닫으면 close 이벤트가 상태를 지워요)
@@ -833,7 +922,7 @@ sheet.addEventListener('click', (ev) => {
     const m = monthOf(periodOf(viewStart)), t = today();
     let d = dayIn(m, f.day); if (m === ymd(t).slice(0, 7) && d > t) d = t;
     editingRule = null; editing = null;
-    openEntry(null, 'out', { preset: { amount: f.amount, date: ymd(d), memo: f.name, type: typeOf(f.type, 'out') ? f.type : FIXED_TYPE, cat: f.cat, fixedId: f.id } });
+    openEntry(null, 'out', { preset: { amount: f.amount, date: ymd(d), name: f.name, memo: '', type: typeOf(f.type, 'out') ? f.type : FIXED_TYPE, cat: f.cat, fixedId: f.id } });
     if (!f.amount) setTimeout(() => document.getElementById('f-amount')?.focus(), 60);
   }
   else if (a === 'add-cat') { document.getElementById('cat-rows').insertAdjacentHTML('beforeend', catRow(null)); document.querySelector('#cat-rows .edit-row:last-child input').focus(); }
@@ -891,14 +980,19 @@ app.addEventListener('click', (ev) => {
   const btn = ev.target.closest('[data-action]');
   if (!btn) return;
   const a = btn.dataset.action;
-  if (a === 'settings') openSettings(btn.dataset.focus);
+  if (a === 'settings') openSettings(btn.dataset.page);
   else if (a === 'skip-login') { localStorage.setItem(LOCAL_KEY, '1'); location.hash = '#home'; render(); }
   else if (a === 'toggle-types') { showAllTypes = !showAllTypes; render(); }
+  else if (a === 'filter-type') {
+    const n = btn.dataset.name; typeFilter = typeFilter === n ? null : n; render();
+    if (typeFilter) document.querySelector('.filter-bar')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+  else if (a === 'filter-clear') { typeFilter = null; render(); }
   else if (a === 'add-repeat') {
     editing = null;
     const p = periodOf(viewStart), t = today();
     const date = t >= p.start && t <= p.end ? t : p.start;
-    openEntry(null, 'out', { preset: { amount: '', date: ymd(date), memo: '', type: FIXED_TYPE, fixedId: '', repeat: true } });
+    openEntry(null, 'out', { preset: { amount: '', date: ymd(date), name: '', memo: '', type: FIXED_TYPE, fixedId: '', repeat: true } });
     setTimeout(() => document.getElementById('f-amount')?.focus(), 60);
   }
   else if (a === 'this-month') { viewStart = periodStartOf(today()); render(); }
@@ -923,6 +1017,7 @@ app.addEventListener('submit', (ev) => {
   });
 });
 window.addEventListener('budget-cloud', () => { if (!sheet.open) render(); else if (mode === 'settings') { const el = sheetBody.querySelector('.account small'); if (el) el.textContent = cloud().sync || ''; } });
+window.addEventListener('storage', (ev) => { if (ev.key === THEME_KEY) applyTheme(themeNow()); });
 
 /* ---------- 동기화용 ---------- */
 // 서버 기록과 이 기기 기록 합치기: 내역은 더 나중에 고친 쪽, 지운 내역은 지운 채로, 설정은 더 나중에 고친 쪽

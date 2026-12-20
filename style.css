@@ -18,9 +18,22 @@
   --basic-bg: #E8E9EE; --basic-fg: #3D4053; --basic-dot: #7A7D92;
   color-scheme: light;
 }
-/* 겨울 쿨 딥 · 다크 */
+/* 겨울 쿨 딥 · 다크 (설정에서 고르거나, 시스템 따라) */
+:root[data-theme="dark"] {
+    --bg: #0E1120; --surface: #181C2E; --ink: #F1F0F6; --muted: #A3A8BE; --line: #262B40; --soft: #1F2336;
+    --accent: #7E3360; --on-accent: #FFFFFF; --accent-text: #D9C3DD; --accent-tint: #33223A;
+    --strong: #7E3360; --on-strong: #FFFFFF; --nav-bg: rgba(18,21,38,0.94); --shadow: none;
+    --bar: #C58AB0; --over: #F09AAE;
+    --job-bg: #183329; --job-fg: #8FD8BA; --job-dot: #4FB58C;
+    --meet-bg: #3B1E2B; --meet-fg: #F3A9C4; --meet-dot: #D96D96;
+    --lecture-bg: #1F2B45; --lecture-fg: #A9C0F2; --lecture-dot: #6F92DA;
+    --otk-bg: #2D2244; --otk-fg: #CBB0F2; --otk-dot: #9C78DB;
+    --club-bg: #17323A; --club-fg: #8DD3E0; --club-dot: #4AAFC2;
+    --basic-bg: #232838; --basic-fg: #C6C8D6; --basic-dot: #8D90A6;
+    color-scheme: dark;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0E1120; --surface: #181C2E; --ink: #F1F0F6; --muted: #A3A8BE; --line: #262B40; --soft: #1F2336;
     --accent: #7E3360; --on-accent: #FFFFFF; --accent-text: #D9C3DD; --accent-tint: #33223A;
     --strong: #7E3360; --on-strong: #FFFFFF; --nav-bg: rgba(18,21,38,0.94); --shadow: none;
@@ -116,8 +129,14 @@ h2 { margin: 0; font-size: 16px; font-weight: 700; }
 .io b { font-size: clamp(17px, 5.6vw, 22px); line-height: 1.2; }
 .inc { color: var(--job-fg); }
 .type-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; align-items: center; column-gap: 12px; padding: 6px 20px; }
-.type-row { display: contents; }
+.type-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; column-gap: 12px; width: auto; margin: 0 -10px; padding: 0 10px; background: none; border: none; border-radius: 14px; color: inherit; font: inherit; text-align: left; }
 .type-row > * { margin: 8px 0; }
+.type-row.on { background: var(--accent-tint); }
+.type-row.on b { color: var(--accent-text); }
+.filter-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; scroll-margin-top: 16px; }
+.filter-chip { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px 0 14px; border-radius: 18px; border: none; background: var(--strong); color: var(--on-strong); font: inherit; font-size: 14px; font-weight: 700; }
+.filter-chip svg { width: 16px; height: 16px; }
+.filter-bar .muted { font-size: 13px; }
 .type-row .chip { justify-self: start; }
 .type-row b { text-align: right; }
 .day-group { display: flex; flex-direction: column; gap: 8px; }
@@ -170,8 +189,8 @@ fieldset.field { border: none; margin: 0; padding: 0; min-width: 0; }
 .field input:focus, .edit-row input:focus, .inline-field input:focus { outline: none; border-color: var(--accent-text); box-shadow: 0 0 0 3px var(--accent-tint); }
 .field input { height: 46px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); padding: 0 14px; font-size: 16px; width: 100%; min-width: 0; }
 .amount-wrap { position: relative; }
-.amount-wrap input { height: 60px; font-size: 26px; font-weight: 700; padding-right: 44px; }
-.amount-wrap span { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font-size: 18px; font-weight: 700; color: var(--muted); }
+.amount-wrap input { height: 52px; font-size: 21px; font-weight: 700; padding-right: 40px; }
+.amount-wrap span { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font-size: 16px; font-weight: 700; color: var(--muted); }
 .field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .opt-grid { display: flex; flex-wrap: wrap; gap: 6px; }
 .opt-grid label { position: relative; }
@@ -258,3 +277,18 @@ fieldset.field { border: none; margin: 0; padding: 0; min-width: 0; }
 button, input, textarea, select, legend, label { word-break: keep-all; overflow-wrap: break-word; }
 /* 금액·날짜 숫자는 중간에서 끊지 않아요 */
 .num { white-space: nowrap; }
+/* 주기 고르기 */
+.field select { height: 46px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 0 36px 0 14px; font: inherit; font-size: 16px; width: 100%; min-width: 0; -webkit-appearance: none; appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238A8CA0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 16px; }
+.field select:focus { outline: none; border-color: var(--accent-text); box-shadow: 0 0 0 3px var(--accent-tint); }
+/* 설정 목록 */
+.set-list { display: flex; flex-direction: column; background: var(--bg); border-radius: 18px; padding: 0 16px; }
+.set-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 18px; align-items: center; gap: 12px; min-height: 54px; padding: 0; background: none; border: none; border-bottom: 1px solid var(--soft); text-align: left; color: var(--ink); font-size: 15px; }
+.set-row:last-child { border-bottom: none; }
+.set-row .muted { text-align: right; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-row svg { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sheet-title { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.sheet-title .back { width: 36px; height: 40px; margin-left: -10px; border: none; background: none; }
+.sheet-title .back[hidden] { display: none; }
+.sheet-actions[hidden] { display: none; }
+.seg.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }

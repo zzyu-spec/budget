@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F3F4F8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1120" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="가계부">
+<link rel="manifest" href="manifest.json?v=2">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2">
+<title>가계부</title>
+<meta name="claude:search" content="월급날 항목별로 예산을 나눠 두고 남은 돈만 보는 심플한 가계부 웹앱이에요. 쓴 돈을 적으면 항목별 남은 돈과 하루에 쓸 수 있는 돈을 보여 줘요. 흰 카드와 플럼 색 포인트, 라이트·다크 화면을 지원해요. 예산 관리, 용돈 기입장, 지출 기록 앱과 비슷해요.">
+<link rel="stylesheet" href="style.css?v=2">
+</head>
+<body>
+<main id="app"></main>
+
+<nav class="tabbar" aria-label="메뉴">
+  <a href="#home" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>홈</a>
+  <button type="button" id="add-btn" class="add-btn" aria-label="쓴 돈 적기"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <a href="#list" data-tab="list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2z"/><path d="M9 8.5h6M9 12h6"/></svg>가계부</a>
+</nav>
+
+<dialog id="sheet" class="sheet" aria-labelledby="sheet-title">
+  <form id="sheet-form" method="dialog" novalidate>
+    <div class="sheet-head">
+      <h2 id="sheet-title"></h2>
+      <button type="button" class="icon-btn" data-close aria-label="닫기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div id="sheet-body" class="sheet-body"></div>
+    <p id="sheet-error" class="form-error" aria-live="polite" aria-atomic="true"></p>
+    <div class="sheet-actions">
+      <button type="button" id="sheet-delete" class="btn ghost danger" hidden>삭제</button>
+      <button type="submit" class="btn primary">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<input type="file" id="import-file" accept="application/json,.json" hidden>
+<script src="app.js?v=2"></script>
+</body>
+</html>

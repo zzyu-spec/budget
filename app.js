@@ -2,7 +2,7 @@
 /* 가계부 · 월급날 예산을 나눠 두고 남은 돈을 보는 방식
    - 지출은 분류(식사, 쇼핑 등)를 고르고, 어느 예산에서 뺄지 골라요.
    - 수입도 적을 수 있고, 원하면 예산에 더할 수 있어요.
-   - 고정지출은 매달 며칠 또는 이번 달만으로 적어 두고, 홈에서 눌러 바로 적어요.
+   - 지출은 매달 반복할 수 있어요. 반복 지출은 홈의 고정지출에 모이고, 그날이 되면 저절로 적혀요.
    기록은 이 기기의 브라우저(localStorage)에만 저장돼요. */
 
 const KEY = 'gagyebu.v1';
@@ -21,29 +21,63 @@ const ICON = {
 /* ---------- 기본값 ---------- */
 const DEFAULT_CATS = [['식비', 200000], ['생필품', 100000], ['약속', 200000], ['경조사', 100000], ['여유비', 100000]];
 // [분류 이름, 기본으로 뺄 예산 이름]
-const DEFAULT_OUT = [['식사', '식비'], ['카페·간식', '식비'], ['장보기', '식비'], ['생활용품', '생필품'], ['쇼핑', '여유비'], ['교통', '여유비'], ['서비스', '여유비'], ['모임', '약속'], ['선물·경조', '경조사'], ['기타', '여유비']];
-const DEFAULT_IN = ['월급', '용돈', '부수입', '환급', '기타 수입'];
+// 혜준 님이 정한 지출 분류 (2026-12-20). '고정지출'은 따로 늘 있어요.
+const DEFAULT_OUT = [['식사', '식비'], ['간식', '식비'], ['장보기', '식비'], ['생활용품', '생필품'], ['쇼핑', '여유비'], ['교통', '여유비'], ['서비스', '여유비'], ['선물·경조', '경조사'], ['여가', '여유비'], ['교육', '여유비'], ['의료·건강', '여유비'], ['커미션', '여유비'], ['게임', '여유비'], ['기타', '여유비']];
+const TYPE_SET = 3; // 2: 지출 분류 새 목록, 3: 수입 분류 새 목록
+// 예전 분류 → 새 분류 (위플에서 가져온 이름 포함)
+const OUT_ALIAS = {
+  '식사': '식사', '식비': '식사', '술': '식사',
+  '카페·간식': '간식', '간식': '간식',
+  '장보기': '장보기', '생활용품': '생활용품',
+  '쇼핑': '쇼핑', '미용': '쇼핑',
+  '교통': '교통', '교통비': '교통',
+  '서비스': '서비스', 'Structured': '서비스',
+  '선물·경조': '선물·경조', '선물': '선물·경조', '경조사': '선물·경조',
+  '여가': '여가', '여가/취미': '여가', '모임': '여가', '동아리': '여가', '언림': '여가',
+  '교육': '교육', '의료·건강': '의료·건강', '의료/건강': '의료·건강',
+  '커미션': '커미션', '게임': '게임', '기타': '기타', '기본': '기타', '후원': '기타'
+};
+// 분류 이름(과 메모)으로 새 분류 이름 고르기. Apple은 메모를 보고 기기면 쇼핑, 나머지는 서비스
+function mapOutName(name, memo) {
+  const n = String(name || '').trim();
+  if (n === 'Apple') return /맥북|아이폰|아이패드|에어팟|애플워치|macbook|iphone|ipad|airpods/i.test(String(memo || '')) ? '쇼핑' : '서비스';
+  return OUT_ALIAS[n] || 'out:' + n;
+}
+const typeIdFor = (name) => 't2-' + hashStr(name);
+// 혜준 님이 정한 수입 분류 (2026-12-20)
+const DEFAULT_IN = ['월급', '알바', '용돈', '커미션', '환급', '기타'];
+const IN_ALIAS = {
+  '월급': '월급', '알바': '알바', '용돈': '용돈', '커미션': '커미션',
+  '환급': '환급', '교통비': '환급', '기타': '기타', '기타 수입': '기타', '부수입': '기타', '이월': '기타'
+};
+const inTypeIdFor = (name) => 'i3-' + hashStr(name);
 
 function defaultTypes(cats) {
   const byName = Object.fromEntries(cats.map((c) => [c.name, c.id]));
   const typeBudget = { [FIXED_TYPE]: '' };
   const out = DEFAULT_OUT.map(([name, budget], i) => {
-    const t = { id: uid(), name, color: PALETTE[i % PALETTE.length] };
+    const t = { id: typeIdFor(name), name, color: PALETTE[i % PALETTE.length] };
     if (byName[budget]) typeBudget[t.id] = byName[budget];
     return t;
   });
-  const inc = DEFAULT_IN.map((name) => ({ id: uid(), name, color: 'job' }));
+  const inc = DEFAULT_IN.map((name) => ({ id: inTypeIdFor(name), name, color: 'job' }));
   return { out, inc, typeBudget };
 }
 function defaults() {
   const categories = DEFAULT_CATS.map(([name, budget]) => ({ id: uid(), name, budget }));
   const t = defaultTypes(categories);
   return {
-    v: 2, startDay: 1, categories, fixed: [], entries: [], deleted: {}, setRev: 0,
+    v: 2, typeSet: TYPE_SET, startDay: 1, categories, fixed: [], entries: [], deleted: {}, setRev: 0,
     outTypes: t.out, inTypes: t.inc, typeBudget: t.typeBudget,
     last: { out: null, in: null }
   };
 }
+
+/* ---------- 날짜 도우미 (불러오기 전에 필요해요) ---------- */
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parse = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const today = () => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); };
 
 /* ---------- 저장 ---------- */
 function load() {
@@ -53,7 +87,8 @@ function load() {
     return normalize(JSON.parse(raw)) || defaults();
   } catch (e) { return defaults(); }
 }
-function normalize(d) {
+function normalize(d) { const n = normalizeBase(d); return n ? migrateTypes(n) : n; }
+function normalizeBase(d) {
   if (!d || typeof d !== 'object' || !Array.isArray(d.categories) || !Array.isArray(d.entries)) return null;
   const toInt = (n) => Math.max(0, Math.round(Number(n) || 0));
   const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -77,14 +112,20 @@ function normalize(d) {
   if (!(FIXED_TYPE in typeBudget)) typeBudget[FIXED_TYPE] = '';
   return {
     v: 2,
-    startDay: Math.min(28, Math.max(1, toInt(d.startDay) || 1)),
+    typeSet: Number(d.typeSet) || 0,
+    startDay: 1, // 한 달은 늘 1일부터 (혜준 님 2026-12-20)
     categories,
+    // 반복 지출 (고정지출). start·end는 'YYYY-MM', 그 사이 달마다 day일에 저절로 적혀요
     fixed: (Array.isArray(d.fixed) ? d.fixed : []).filter((f) => f && f.name).map((f) => {
-      const once = f.repeat === 'once' && isDate(f.period);
+      const ym = (x) => (typeof x === 'string' && /^\d{4}-\d{2}$/.test(x) ? x : null);
+      let start = ym(f.start), end = ym(f.end);
+      if (f.repeat === 'once' && isDate(f.period)) { start = end = f.period.slice(0, 7); } // 예전 '이번 달만'
+      if (!start) start = ymd(today()).slice(0, 7);
+      if (end && end < start) end = start;
       return {
         id: String(f.id || uid()), name: String(f.name).slice(0, 30), amount: toInt(f.amount),
-        repeat: once ? 'once' : 'monthly', period: once ? f.period : null,
-        day: !once && f.day ? Math.min(31, Math.max(1, toInt(f.day))) : null
+        day: f.day ? Math.min(31, Math.max(1, toInt(f.day))) : 1,
+        start, end, type: f.type ? String(f.type) : FIXED_TYPE, cat: f.cat ? String(f.cat) : ''
       };
     }),
     entries: d.entries.filter((e) => e && e.id && isDate(e.date) && toInt(e.amount) > 0).map((e) => ({
@@ -101,6 +142,8 @@ function normalize(d) {
   };
 }
 let data = load();
+// 분류를 새 목록으로 바꾼 직후면 바로 저장해 둬요
+try { const raw = JSON.parse(localStorage.getItem(KEY) || 'null'); if (raw && (raw.typeSet || 0) < TYPE_SET) save(true); } catch (e) { /* 그냥 둬요 */ }
 // silent: 서버에서 받은 걸 저장할 때는 다시 올리지 않아요
 function save(silent) {
   try { localStorage.setItem(KEY, JSON.stringify(data)); if (!silent) window.dispatchEvent(new CustomEvent('budget-saved')); }
@@ -109,10 +152,6 @@ function save(silent) {
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
 /* ---------- 날짜 ---------- */
-const pad = (n) => String(n).padStart(2, '0');
-const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const parse = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-const today = () => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); };
 function periodStartOf(date) {
   const s = data.startDay;
   if (date.getDate() >= s) return new Date(date.getFullYear(), date.getMonth(), s);
@@ -128,24 +167,74 @@ function periodRange(p) {
   const y1 = p.start.getFullYear(), y2 = p.end.getFullYear();
   return `${y1}년 ${p.start.getMonth() + 1}월 ${p.start.getDate()}일 ~ ${y2 !== y1 ? y2 + '년 ' : ''}${p.end.getMonth() + 1}월 ${p.end.getDate()}일`;
 }
-// 고정지출이 이 기간 안에 나가는 날짜 (날짜가 없으면 null)
-function fixedDate(f, p) {
-  if (!f.day) return null;
-  for (let m = 0; m <= 1; m++) {
-    const y = p.start.getFullYear(), mo = p.start.getMonth() + m;
-    const last = new Date(y, mo + 1, 0).getDate();
-    const d = new Date(y, mo, Math.min(f.day, last));
-    if (ymd(d) >= p.from && ymd(d) <= p.to) return d;
-  }
-  return null;
-}
-
 /* ---------- 계산 ---------- */
 const won = (n) => Math.round(n).toLocaleString('ko-KR');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function entriesIn(p) { return data.entries.filter((e) => e.date >= p.from && e.date <= p.to); }
 function catOf(id) { return data.categories.find((c) => c.id === id); }
-function outTypesAll() { return [...data.outTypes, { id: FIXED_TYPE, name: '고정지출', color: 'basic' }]; }
+// '고정지출'은 의료·건강 다음에 보여요 (혜준 님이 말한 순서)
+function outTypesAll() {
+  const list = [...data.outTypes];
+  const i = list.findIndex((t) => t.name === '의료·건강');
+  list.splice(i < 0 ? list.length : i + 1, 0, { id: FIXED_TYPE, name: '고정지출', color: 'basic' });
+  return list;
+}
+/* 분류를 새 목록으로 한 번 바꿔요. 어느 기기에서 해도 같은 결과가 나오게 분류 id를 이름으로 만들어요.
+   지출은 목록에 없는 분류를 '기타'로, 수입도 목록에 없는 분류를 '기타'로 옮겨요. */
+function migrateTypes(d) {
+  const from = d.typeSet || 0;
+  if (from >= TYPE_SET) return d;
+  if (from < 2) d = migrateOut(d);
+  if (from < 3) d = migrateIn(d);
+  return { ...d, typeSet: TYPE_SET, setRev: Math.max(d.setRev || 0, Date.now()) };
+}
+function migrateOut(d) {
+  const byName = Object.fromEntries(d.categories.map((c) => [c.name, c.id]));
+  const oldTypes = new Map(d.outTypes.map((t) => [t.id, t]));
+  const outTypes = DEFAULT_OUT.map(([name], i) => {
+    const same = d.outTypes.find((t) => t.name === name);
+    return { id: typeIdFor(name), name, color: same ? same.color : PALETTE[i % PALETTE.length] };
+  });
+  const idOf = Object.fromEntries(outTypes.map((t) => [t.name, t.id]));
+  const target = (name, memo) => { const m = mapOutName(name, memo); return idOf[m] ? m : '기타'; };
+  // 분류마다 쓰던 예산은 옮겨 가요 (먼저 나온 것), 없으면 기본 예산
+  const typeBudget = { [FIXED_TYPE]: d.typeBudget[FIXED_TYPE] ?? '' };
+  for (const t of d.outTypes) {
+    const n = target(t.name, '');
+    const v = d.typeBudget[t.id];
+    if (v !== undefined && !(idOf[n] in typeBudget)) typeBudget[idOf[n]] = v;
+  }
+  for (const [name, budget] of DEFAULT_OUT) if (!(idOf[name] in typeBudget) && byName[budget]) typeBudget[idOf[name]] = byName[budget];
+  const entries = d.entries.map((e) => {
+    if (e.kind !== 'out' || e.type === FIXED_TYPE) return e;
+    const old = oldTypes.get(e.type);
+    const name = old ? old.name : e.typeName;
+    if (!name && !old) return e;
+    const n = target(name, e.memo);
+    return { ...e, type: idOf[n], typeName: n };
+  });
+  const lastOld = d.last && d.last.out ? oldTypes.get(d.last.out) : null;
+  return {
+    ...d, outTypes, typeBudget, entries,
+    last: { ...d.last, out: lastOld ? idOf[target(lastOld.name, '')] : (d.last && d.last.out) }
+  };
+}
+function migrateIn(d) {
+  const oldTypes = new Map(d.inTypes.map((t) => [t.id, t]));
+  const inTypes = DEFAULT_IN.map((name) => ({ id: inTypeIdFor(name), name, color: 'job' }));
+  const idOf = Object.fromEntries(inTypes.map((t) => [t.name, t.id]));
+  const target = (name) => IN_ALIAS[String(name || '').trim()] || '기타';
+  const entries = d.entries.map((e) => {
+    if (e.kind !== 'in') return e;
+    const old = oldTypes.get(e.type);
+    const name = old ? old.name : e.typeName;
+    if (!name && !old) return e;
+    const n = target(name);
+    return { ...e, type: idOf[n], typeName: n };
+  });
+  const lastOld = d.last && d.last.in ? oldTypes.get(d.last.in) : null;
+  return { ...d, inTypes, entries, last: { ...d.last, in: lastOld ? idOf[target(lastOld.name)] : (d.last && d.last.in) } };
+}
 function typeOf(id, kind) { return (kind === 'in' ? data.inTypes : outTypesAll()).find((t) => t.id === id); }
 function typeLabel(e) {
   const t = typeOf(e.type, e.kind);
@@ -156,7 +245,36 @@ function typeLabel(e) {
   return { name: e.kind === 'in' ? '수입' : (c ? c.name : (e.catName || '기타')), color: e.kind === 'in' ? 'job' : 'basic' };
 }
 function catLabel(e) { const c = catOf(e.cat); return c ? c.name : e.catName; }
-function fixedIn(p) { return data.fixed.filter((f) => f.repeat === 'monthly' || f.period === p.from); }
+const monthOf = (p) => p.from.slice(0, 7);
+const nextMonth = (m) => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${pad(mo + 1)}`; };
+const monthName = (m) => `${Number(m.slice(5))}월`;
+function fixedIn(p) { const m = monthOf(p); return data.fixed.filter((f) => f.start <= m && (!f.end || m <= f.end)); }
+function dayIn(m, day) { const [y, mo] = m.split('-').map(Number); return new Date(y, mo - 1, Math.min(day || 1, new Date(y, mo, 0).getDate())); }
+/* 반복 지출: 시작한 달부터 오늘까지, 그날이 지났는데 아직 안 적힌 달이 있으면 적어 둬요.
+   id를 반복 id + 달로 만들어서 두 기기가 같이 적어도 하나로 합쳐져요. u는 1이라 손으로 고친 쪽이 늘 이겨요. */
+function ensureRepeats() {
+  const t = today(), nowM = ymd(t).slice(0, 7);
+  let added = 0;
+  for (const f of data.fixed) {
+    if (!f.amount) continue; // 금액이 미정이면 직접 적을 때까지 기다려요
+    const last = f.end && f.end < nowM ? f.end : nowM;
+    let m = f.start;
+    for (let i = 0; m <= last && i < 120; i++, m = nextMonth(m)) {
+      const d = dayIn(m, f.day);
+      if (d > t) continue;
+      const id = `r-${f.id}-${m}`;
+      if (data.deleted[id] || data.entries.some((e) => e.fixedId === f.id && e.date.slice(0, 7) === m)) continue;
+      const tp = typeOf(f.type, 'out') ? f.type : FIXED_TYPE;
+      const c = catOf(f.cat);
+      data.entries.push({
+        id, kind: 'out', date: ymd(d), amount: f.amount, memo: f.name, type: tp, typeName: typeOf(tp, 'out').name,
+        cat: c ? c.id : '', catName: c ? c.name : '', fixedId: f.id, at: d.getTime(), u: 1
+      });
+      added++;
+    }
+  }
+  if (added) save();
+}
 function stats(p) {
   const list = entriesIn(p);
   const used = {};   // 예산마다 쓴 돈(지출 - 예산에 더한 수입)
@@ -201,6 +319,7 @@ function render() {
   });
   const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest('#login-form');
   if (route === 'login' && typing) { const err = document.getElementById('login-error'); if (err) err.textContent = cloud().error || ''; return; }
+  if (route !== 'login') ensureRepeats();
   app.innerHTML = route === 'list' ? renderList() : route === 'login' ? renderLogin() : renderHome();
 }
 
@@ -220,28 +339,32 @@ function renderLogin() {
 
 function renderFixed(p, list) {
   const items = fixedIn(p);
-  const head = `<div class="row"><h2 id="fx-h">고정지출</h2><button type="button" class="link-btn" data-action="settings" data-focus="fixed">고치기</button></div>`;
+  const head = `<div class="row"><h2 id="fx-h">고정지출</h2><button type="button" class="link-btn" data-action="add-repeat">추가</button></div>`;
   if (!items.length) {
     return `<section class="section" aria-labelledby="fx-h">${head}
-      <button type="button" class="empty empty-btn" data-action="settings" data-focus="fixed">월세나 통신비처럼 나가는 돈을 적어 두면<br>여기서 눌러 바로 기록할 수 있어요</button>
+      <button type="button" class="empty empty-btn" data-action="add-repeat">월세나 통신비처럼 매달 나가는 돈을 적어 두면<br>그날마다 저절로 적어 둘게요</button>
     </section>`;
   }
-  const total = items.reduce((a, f) => a + f.amount, 0);
-  let paidTotal = 0;
-  const rows = items.map((f) => ({ f, d: fixedDate(f, p) }))
-    .sort((a, b) => (a.d ? a.d.getTime() : Infinity) - (b.d ? b.d.getTime() : Infinity))
+  const m = monthOf(p);
+  let paidTotal = 0, total = 0, unknown = 0;
+  const rows = items.map((f) => ({ f, d: dayIn(m, f.day) }))
+    .sort((a, b) => a.d - b.d)
     .map(({ f, d }) => {
       const paid = list.find((e) => e.kind === 'out' && e.fixedId === f.id);
+      const amt = paid ? paid.amount : f.amount;
       if (paid) paidTotal += paid.amount;
-      const when = f.repeat === 'once' ? '이번 달만' : (d ? `매달 ${f.day}일` : '매달');
-      return `<button type="button" class="fixed-row${paid ? ' paid' : ''}" data-fixed="${esc(f.id)}" aria-label="${esc(f.name)} ${won(f.amount)}원, ${when}, ${paid ? '기록함, 눌러서 고치기' : '눌러서 기록하기'}">
-        <span class="fx-name"><span>${esc(f.name)}</span><small class="num">${paid ? `${ICON.check}${parse(paid.date).getDate()}일에 냄` : when}</small></span>
-        <b class="num">${won(f.amount)}원</b>
+      if (amt) total += amt; else unknown++;
+      const until = f.end ? ` · ${monthName(f.end)}까지` : '';
+      const note = paid ? `${ICON.check}${parse(paid.date).getDate()}일에 나감${until}` : `매달 ${f.day}일${until}`;
+      const money = amt ? `${won(amt)}원` : '?원';
+      return `<button type="button" class="fixed-row${paid ? ' paid' : ''}" data-fixed="${esc(f.id)}" aria-label="${esc(f.name)} ${amt ? money : '금액 아직 모름'}, ${paid ? '나감' : `매달 ${f.day}일`}${until ? ', ' + monthName(f.end) + '까지' : ''}, 눌러서 고치기">
+        <span class="fx-name"><span>${esc(f.name)}</span><small class="num">${note}</small></span>
+        <b class="num${amt ? '' : ' tbd'}">${money}</b>
       </button>`;
     }).join('');
   return `<section class="section" aria-labelledby="fx-h">${head}
     <div class="card cats">
-      <div class="fx-sum"><span class="muted">낸 돈 <b class="num">${won(paidTotal)}원</b></span><span class="muted">이번 달 <span class="num">${won(total)}원</span></span></div>
+      <div class="fx-sum"><span class="muted">나간 돈 <b class="num">${won(paidTotal)}원</b></span><span class="muted">${esc(periodLabel(p))} 합계 <span class="num">${won(total)}원</span>${unknown ? ` <span class="num">+ ?원 ${unknown}개</span>` : ''}</span></div>
       ${rows}
     </div>
   </section>`;
@@ -249,7 +372,9 @@ function renderFixed(p, list) {
 
 function renderHome() {
   const t = today();
-  const p = periodOf(periodStartOf(t));
+  const p = periodOf(viewStart);
+  const isNow = ymd(viewStart) === ymd(periodStartOf(t));
+  const isPast = p.end < t;
   const s = stats(p);
   const total = s.budget + s.added;
   const usedPct = pct(s.spent, total);
@@ -257,10 +382,12 @@ function renderHome() {
   const over = s.left < 0;
 
   let daily = '';
-  if (total > 0 && !over) {
-    daily = `<p class="daily">남은 <b class="num">${daysLeft}일</b> 동안 하루 <b class="num">${won(Math.floor(s.left / daysLeft))}원</b>씩 쓸 수 있어요</p>`;
-  } else if (over) {
+  if (over) {
     daily = `<p class="daily">예산보다 <b class="num">${won(-s.left)}원</b> 더 썼어요</p>`;
+  } else if (total > 0 && isNow) {
+    daily = `<p class="daily">남은 <b class="num">${daysLeft}일</b> 동안 하루 <b class="num">${won(Math.floor(s.left / daysLeft))}원</b>씩 쓸 수 있어요</p>`;
+  } else if (total > 0 && isPast) {
+    daily = `<p class="daily"><b class="num">${won(s.left)}원</b> 남기고 이 달을 마쳤어요</p>`;
   }
 
   const cats = data.categories.map((c) => {
@@ -276,10 +403,15 @@ function renderHome() {
   return `
     <header class="head">
       <div>
-        <p>${t.getFullYear()}년 ${t.getMonth() + 1}월 ${t.getDate()}일 ${WEEK[t.getDay()]}</p>
-        <h1>이번 달</h1>
+        ${isNow ? `<p>${t.getFullYear()}년 ${t.getMonth() + 1}월 ${t.getDate()}일 ${WEEK[t.getDay()]}</p>`
+          : `<p>${p.start.getFullYear()}년 <button type="button" class="back-now" data-action="this-month">오늘로 가기</button></p>`}
+        <h1>${periodLabel(p)}</h1>
       </div>
-      <div class="head-actions"><button type="button" class="icon-btn" data-action="settings" aria-label="설정">${ICON.gear}</button></div>
+      <div class="head-actions">
+        <button type="button" class="icon-btn" data-action="prev" aria-label="지난달">${ICON.prev}</button>
+        <button type="button" class="icon-btn" data-action="next" aria-label="다음 달">${ICON.next}</button>
+        <button type="button" class="icon-btn" data-action="settings" aria-label="설정">${ICON.gear}</button>
+      </div>
     </header>
 
     <section class="card summary" aria-labelledby="sum-h">
@@ -344,12 +476,12 @@ function renderList() {
   return `
     <header class="head">
       <div>
-        <p>${p.start.getFullYear()}년 가계부</p>
+        ${isNow ? `<p>${p.start.getFullYear()}년 가계부</p>` : `<p>${p.start.getFullYear()}년 <button type="button" class="back-now" data-action="this-month">오늘로 가기</button></p>`}
         <h1>${periodLabel(p)}</h1>
       </div>
       <div class="head-actions">
         <button type="button" class="icon-btn" data-action="prev" aria-label="지난달">${ICON.prev}</button>
-        <button type="button" class="icon-btn" data-action="next" aria-label="다음 달"${isNow ? ' disabled' : ''}>${ICON.next}</button>
+        <button type="button" class="icon-btn" data-action="next" aria-label="다음 달">${ICON.next}</button>
       </div>
     </header>
     <section class="card month-total" aria-label="${esc(periodRange(p))} 수입과 지출">
@@ -372,21 +504,21 @@ const sheetError = document.getElementById('sheet-error');
 const sheetDelete = document.getElementById('sheet-delete');
 let mode = null;
 let editing = null;
+let editingRule = null; // 고치는 반복 지출
 let pendingImport = null;
-let pendingWeple = null;
 
 function openSheet(title, html, m) {
   mode = m;
   sheetTitle.textContent = title;
   sheetBody.innerHTML = html;
   sheetError.textContent = '';
-  sheetDelete.hidden = !(m === 'entry' && editing);
+  sheetDelete.hidden = !((m === 'entry' && editing) || (m === 'rule' && editingRule));
   sheetDelete.dataset.armed = '';
   sheetDelete.textContent = '삭제';
   if (!sheet.open) sheet.showModal();
   sheet.scrollTop = 0;
 }
-function closeSheet() { if (sheet.open) sheet.close(); mode = null; editing = null; }
+function closeSheet() { if (sheet.open) sheet.close(); mode = null; editing = null; editingRule = null; }
 
 /* 기록 시트
    opts.keep: 지출/수입을 바꿀 때 이미 적은 금액·날짜·메모를 남겨 둬요
@@ -406,6 +538,7 @@ function openEntry(id, kind, opts = {}) {
 
   let selCat;
   if (sameKind) selCat = e.cat;
+  else if (k === 'out' && pre && pre.cat !== undefined) selCat = catOf(pre.cat) ? pre.cat : '';
   else if (k === 'out') {
     const mapped = data.typeBudget[selType];
     selCat = mapped !== undefined && (mapped === '' || catOf(mapped)) ? mapped : ((data.categories[0] && data.categories[0].id) || '');
@@ -414,6 +547,22 @@ function openEntry(id, kind, opts = {}) {
   if (sameKind && e.cat && !catOf(e.cat)) catChips += `<label><input type="radio" name="cat" value="${esc(e.cat)}" checked><span>${esc(e.catName || '기타')}</span></label>`;
   catChips += `<label><input type="radio" name="cat" value=""${selCat ? '' : ' checked'}><span>${k === 'in' ? '더하지 않기' : '빼지 않기'}</span></label>`;
   const fixedId = e ? e.fixedId : (pre ? pre.fixedId : '');
+  const rule = fixedId ? data.fixed.find((f) => f.id === fixedId) : null;
+  const repOn = !!(opts.keep ? opts.keep.repeat : (pre && pre.repeat));
+  const repeatHtml = k !== 'out' ? '' : rule
+    ? `<p class="rep-note">매달 ${rule.day}일에 반복되는 지출이에요. <button type="button" class="link-btn inline" data-action="open-rule" data-id="${esc(rule.id)}">반복 고치기</button></p>`
+    : `<div class="field rep">
+        <span>반복</span>
+        <div class="seg mini" role="group" aria-label="반복">
+          <button type="button" data-action="rep-off" aria-pressed="${!repOn}">안 함</button>
+          <button type="button" data-action="rep-on" aria-pressed="${repOn}">매달</button>
+        </div>
+        <input type="hidden" name="repeat" value="${repOn ? '1' : ''}">
+        <div class="rep-more"${repOn ? '' : ' hidden'}>
+          <label class="field"><span>끝나는 달 <small>비워 두면 계속</small></span><input name="end" type="month" value="${esc(opts.keep ? opts.keep.end || '' : '')}"></label>
+          <p class="help">고른 날짜에 맞춰 매달 그날 저절로 적어요. 금액을 비워 두면 ?원으로 두고, 나가는 날 홈의 고정지출에서 그 달 금액만 적으면 돼요.</p>
+        </div>
+      </div>`;
 
   openSheet(e ? '내역 고치기' : (k === 'in' ? '들어온 돈 적기' : '쓴 돈 적기'), `
     <div class="seg" role="group" aria-label="지출 또는 수입">
@@ -421,7 +570,7 @@ function openEntry(id, kind, opts = {}) {
       <button type="button" data-action="kind-in" aria-pressed="${k === 'in'}">수입</button>
     </div>
     <input type="hidden" name="kind" value="${k}">
-    <input type="hidden" name="fixedId" value="${esc(k === 'out' ? fixedId : '')}">
+    <input type="hidden" name="fixedId" value="${esc(k === 'out' && rule ? fixedId : '')}">
     <label class="field"><span>금액</span>
       <div class="amount-wrap"><input id="f-amount" name="amount" type="text" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(v.amount)}"><span aria-hidden="true">원</span></div>
     </label>
@@ -430,20 +579,66 @@ function openEntry(id, kind, opts = {}) {
     <div class="field-row">
       <label class="field"><span>날짜</span><input name="date" type="date" value="${esc(v.date)}"></label>
       <label class="field"><span>메모</span><input name="memo" type="text" maxlength="100" placeholder="선택" value="${esc(v.memo)}"></label>
-    </div>`, 'entry');
+    </div>
+    ${repeatHtml}`, 'entry');
   if (!e && !opts.keep && !pre) setTimeout(() => document.getElementById('f-amount')?.focus(), 60);
 }
 
-function openFixed(id) {
-  const p = periodOf(periodStartOf(today()));
+// 반복 지출 고치기: 금액·분류·예산·날짜·이름·끝나는 달
+function openRule(id) {
   const f = data.fixed.find((x) => x.id === id);
   if (!f) return;
-  const paid = entriesIn(p).find((e) => e.kind === 'out' && e.fixedId === f.id);
-  editing = null;
-  if (paid) { openEntry(paid.id); return; }
-  const d = fixedDate(f, p);
-  const t = today();
-  openEntry(null, 'out', { preset: { amount: f.amount, date: ymd(d && d <= t ? d : t), memo: f.name, type: FIXED_TYPE, fixedId: f.id } });
+  editing = null; editingRule = f;
+  const types = outTypesAll();
+  const selType = typeOf(f.type, 'out') ? f.type : FIXED_TYPE;
+  const typeChips = types.map((t) => `<label><input type="radio" name="type" value="${esc(t.id)}"${t.id === selType ? ' checked' : ''}><span>${esc(t.name)}</span></label>`).join('');
+  const selCat = catOf(f.cat) ? f.cat : '';
+  const catChips = data.categories.map((c) => `<label><input type="radio" name="cat" value="${esc(c.id)}"${c.id === selCat ? ' checked' : ''}><span>${esc(c.name)}</span></label>`).join('')
+    + `<label><input type="radio" name="cat" value=""${selCat ? '' : ' checked'}><span>빼지 않기</span></label>`;
+  const p = periodOf(viewStart);
+  const m = monthOf(p);
+  const paid = entriesIn(p).find((e) => e.fixedId === f.id);
+  openSheet('고정지출 고치기', `
+    <label class="field"><span>이름</span><input name="name" type="text" maxlength="30" value="${esc(f.name)}"></label>
+    <label class="field"><span>금액</span>
+      <div class="amount-wrap"><input id="f-amount" name="amount" type="text" inputmode="numeric" autocomplete="off" placeholder="?" value="${f.amount ? esc(won(f.amount)) : ''}"><span aria-hidden="true">원</span></div>
+    </label>
+    ${paid ? `<button type="button" class="btn ghost small" data-action="open-paid" data-id="${esc(paid.id)}">${esc(monthName(m))}에 적힌 기록 보기</button>`
+      : `<button type="button" class="btn ghost small" data-action="record-rule" data-id="${esc(f.id)}">${esc(monthName(m))} 금액 적기</button>`}
+    <div class="field-row">
+      <label class="field"><span>매달 나가는 날</span><div class="amount-wrap day"><input name="day" type="text" inputmode="numeric" maxlength="2" value="${f.day}"><span aria-hidden="true">일</span></div></label>
+      <label class="field"><span>끝나는 달 <small>비워 두면 계속</small></span><input name="end" type="month" value="${esc(f.end || '')}"></label>
+    </div>
+    <fieldset class="field"><legend>분류</legend><div class="opt-grid">${typeChips}</div></fieldset>
+    <fieldset class="field"><legend>어느 예산에서 뺄까요</legend><div class="opt-grid">${catChips}</div></fieldset>
+    <p class="help">금액을 비워 두면 ?원으로 두고, 나가는 날 그 달 금액만 적으면 돼요. 바꾼 내용은 다음에 적힐 때부터 반영돼요. 끝나는 달을 고르면 그 뒤에 적힌 기록은 지워요.</p>
+`, 'rule');
+}
+function submitRule() {
+  const f = editingRule;
+  if (!f) return true;
+  const fd = new FormData(sheetForm);
+  const name = String(fd.get('name') || '').trim().slice(0, 30);
+  const amount = digits(fd.get('amount'));
+  const day = digits(fd.get('day'));
+  const end = String(fd.get('end') || '');
+  if (!name) { sheetError.textContent = '이름을 적어 주세요.'; return false; }
+  if (day < 1 || day > 31) { sheetError.textContent = '나가는 날은 1일에서 31일 사이로 적어 주세요.'; return false; }
+  if (end && !/^\d{4}-\d{2}$/.test(end)) { sheetError.textContent = '끝나는 달을 다시 골라 주세요.'; return false; }
+  if (end && end < f.start) { sheetError.textContent = `끝나는 달은 시작한 ${f.start.slice(0, 4)}년 ${monthName(f.start)}부터 고를 수 있어요.`; return false; }
+  Object.assign(f, { name, amount, day, end: end || null, type: String(fd.get('type') || FIXED_TYPE), cat: String(fd.get('cat') || '') });
+  if (f.end) dropAfter(f.id, f.end);
+  data.setRev = Date.now();
+  save();
+  return true;
+}
+// 끝나는 달 뒤에 반복으로 적힌 기록 지우기
+function dropAfter(fid, endM) {
+  const now = Date.now();
+  data.entries = data.entries.filter((e) => {
+    if (e.fixedId !== fid || e.date.slice(0, 7) <= endM) return true;
+    data.deleted[e.id] = now; return false;
+  });
 }
 
 function catRow(c) {
@@ -451,23 +646,6 @@ function catRow(c) {
     <input type="text" data-k="name" maxlength="20" placeholder="예산 이름" aria-label="예산 이름" value="${c ? esc(c.name) : ''}">
     <input type="text" data-k="budget" inputmode="numeric" class="num" placeholder="금액(원)" aria-label="한 달 예산" value="${c && c.budget ? won(c.budget) : ''}">
     <button type="button" class="x" data-action="remove-row" aria-label="이 예산 지우기">${ICON.x}</button>
-  </div>`;
-}
-function fixedRow(f) {
-  const once = f && f.repeat === 'once';
-  return `<div class="fixed-edit" data-id="${f ? esc(f.id) : ''}" data-period="${f && f.period ? esc(f.period) : ''}">
-    <div class="edit-row">
-      <input type="text" data-k="name" maxlength="30" placeholder="이름" aria-label="고정지출 이름" value="${f ? esc(f.name) : ''}">
-      <input type="text" data-k="amount" inputmode="numeric" class="num" placeholder="금액(원)" aria-label="금액" value="${f && f.amount ? won(f.amount) : ''}">
-      <button type="button" class="x" data-action="remove-fixed" aria-label="이 고정지출 지우기">${ICON.x}</button>
-    </div>
-    <div class="fixed-when">
-      <div class="seg mini" role="group" aria-label="언제 나가나요">
-        <button type="button" data-action="when-monthly" aria-pressed="${!once}">매달</button>
-        <button type="button" data-action="when-once" aria-pressed="${once}">이번 달만</button>
-      </div>
-      <label class="day-in"${once ? ' hidden' : ''}><input type="text" data-k="day" inputmode="numeric" class="num" placeholder="날짜" aria-label="매달 나가는 날 (없으면 비워 두기)" value="${f && f.day ? f.day : ''}">일</label>
-    </div>
   </div>`;
 }
 function typeChipEdit(t) {
@@ -495,12 +673,6 @@ function openSettings(focus) {
       <div id="cat-rows" class="set-group">${data.categories.map(catRow).join('')}</div>
       <button type="button" class="add-row" data-action="add-cat">+ 예산 추가</button>
     </div>
-    <div class="set-group" id="set-fixed">
-      <h3>고정지출</h3>
-      <p class="help">매달 나가는 돈이나 이번 달에만 나가는 돈이에요. 날짜는 없어도 돼요. 홈에서 누르면 '고정지출' 분류로 바로 적혀요.</p>
-      <div id="fixed-rows" class="set-group">${data.fixed.map(fixedRow).join('')}</div>
-      <button type="button" class="add-row" data-action="add-fixed">+ 고정지출 추가</button>
-    </div>
     <div class="set-group">
       <h3>지출 분류</h3>
       <p class="help">식사, 쇼핑처럼 어디에 썼는지 고르는 이름이에요. '고정지출' 분류는 늘 있어요.</p>
@@ -511,19 +683,6 @@ function openSettings(focus) {
       <h3>수입 분류</h3>
       <div id="in-types" class="type-edits">${data.inTypes.map(typeChipEdit).join('')}</div>
       <button type="button" class="add-row" data-action="add-type" data-list="in-types">+ 분류 추가</button>
-    </div>
-    <div class="set-group">
-      <h3>한 달 시작일</h3>
-      <label class="inline-field">매달 <input type="text" inputmode="numeric" id="f-start" class="num" value="${data.startDay}" aria-label="한 달 시작일"> 일부터 (월급날에 맞추면 좋아요)</label>
-    </div>
-    <div class="set-group" id="set-weple">
-      <h3>위플 가계부에서 가져오기</h3>
-      <p class="help">위플 가계부에서 내보낸 CSV 파일을 고르면 내역을 이 가계부에 더해요. 지금 기록은 그대로 남고, 같은 파일을 두 번 넣어도 겹치지 않아요.</p>
-      <button type="button" class="btn ghost small" data-action="weple">CSV 파일 고르기</button>
-      <div id="weple-confirm" class="import-confirm" hidden>
-        <p id="weple-msg"></p>
-        <button type="button" class="btn primary small" data-action="weple-apply">가져오기</button>
-      </div>
     </div>
     <div class="set-group">
       <h3>백업</h3>
@@ -537,10 +696,6 @@ function openSettings(focus) {
         <button type="button" class="btn primary small" data-action="import-apply">이 파일로 바꾸기</button>
       </div>
     </div>`, 'settings');
-  if (focus === 'fixed') {
-    const el = document.getElementById('set-fixed');
-    if (el) setTimeout(() => el.scrollIntoView({ block: 'start' }), 30);
-  }
 }
 
 const digits = (s) => Number(String(s).replace(/[^\d]/g, '')) || 0;
@@ -552,7 +707,8 @@ function submitEntry() {
   const type = String(fd.get('type') || '');
   const cat = String(fd.get('cat') || '');
   const date = String(fd.get('date') || '');
-  if (!amount) { sheetError.textContent = '금액을 적어 주세요.'; document.getElementById('f-amount').focus(); return false; }
+  const repeatNew = kind === 'out' && fd.get('repeat') === '1' && !String(fd.get('fixedId') || '');
+  if (!amount && !repeatNew) { sheetError.textContent = '금액을 적어 주세요.'; document.getElementById('f-amount').focus(); return false; }
   if (!type) { sheetError.textContent = '분류를 골라 주세요.'; return false; }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { sheetError.textContent = '날짜를 골라 주세요.'; return false; }
   const t = typeOf(type, kind);
@@ -564,6 +720,19 @@ function submitEntry() {
     typeName: t ? t.name : (editing ? editing.typeName : ''),
     catName: c ? c.name : (cat && editing ? editing.catName : '')
   };
+  // 반복을 켜면 이 날짜를 시작으로 매달 같은 날에 적는 고정지출을 만들어요
+  if (repeatNew) {
+    const end = String(fd.get('end') || '');
+    const start = date.slice(0, 7);
+    if (end && !/^\d{4}-\d{2}$/.test(end)) { sheetError.textContent = '끝나는 달을 다시 골라 주세요.'; return false; }
+    if (end && end < start) { sheetError.textContent = '끝나는 달은 날짜와 같은 달이거나 그 뒤로 골라 주세요.'; return false; }
+    const rule = { id: uid(), name: (memo || (t ? t.name : '고정지출')).slice(0, 30), amount, day: parse(date).getDate(), start, end: end || null, type, cat };
+    data.fixed.push(rule);
+    fields.fixedId = rule.id;
+    if (!memo) fields.memo = rule.name;
+    data.setRev = Date.now();
+    if (!amount) { save(); return true; } // 금액 미정: 반복만 만들고 기록은 나중에
+  }
   if (editing) Object.assign(editing, fields, { u: Date.now() });
   else data.entries.push({ id: uid(), at: Date.now(), u: Date.now(), ...fields });
   if (type !== FIXED_TYPE) data.last[kind] = type;
@@ -594,29 +763,10 @@ function submitSettings() {
     const old = catOf(row.dataset.id);
     cats.push({ id: old ? old.id : uid(), name, budget });
   }
-  const fixed = [];
-  const nowPeriod = periodOf(periodStartOf(today())).from;
-  for (const box of sheetBody.querySelectorAll('#fixed-rows .fixed-edit')) {
-    const name = box.querySelector('[data-k=name]').value.trim();
-    const amount = digits(box.querySelector('[data-k=amount]').value);
-    const once = box.querySelector('[data-action=when-once]').getAttribute('aria-pressed') === 'true';
-    const dayRaw = digits(box.querySelector('[data-k=day]').value);
-    if (!name && !amount) continue;
-    if (!name) { sheetError.textContent = '이름이 빈 고정지출이 있어요.'; box.querySelector('[data-k=name]').focus(); return false; }
-    if (!once && dayRaw && (dayRaw < 1 || dayRaw > 31)) { sheetError.textContent = '나가는 날은 1일에서 31일 사이로 적어 주세요.'; return false; }
-    fixed.push({
-      id: box.dataset.id || uid(), name, amount,
-      repeat: once ? 'once' : 'monthly',
-      period: once ? (box.dataset.period || nowPeriod) : null,
-      day: once ? null : (dayRaw || null)
-    });
-  }
   const outTypes = readTypes('out-types', data.outTypes);
   const inTypes = readTypes('in-types', data.inTypes, 'job');
   if (!outTypes.length) { sheetError.textContent = '지출 분류가 하나는 있어야 해요.'; return false; }
   if (!inTypes.length) { sheetError.textContent = '수입 분류가 하나는 있어야 해요.'; return false; }
-  const start = digits(document.getElementById('f-start').value);
-  if (start < 1 || start > 28) { sheetError.textContent = '시작일은 1일에서 28일 사이로 적어 주세요.'; document.getElementById('f-start').focus(); return false; }
   // 지운 예산·분류의 내역은 이름을 남겨 두고 그대로 보여 줘요
   for (const e of data.entries) {
     const c = catOf(e.cat); if (c) e.catName = c.name;
@@ -631,9 +781,7 @@ function submitSettings() {
     if (!known || (v && !cats.some((c) => c.id === v))) delete data.typeBudget[k];
   }
   if (!(FIXED_TYPE in data.typeBudget)) data.typeBudget[FIXED_TYPE] = '';
-  data.fixed = fixed;
   data.setRev = Date.now();
-  if (data.startDay !== start) { data.startDay = start; viewStart = periodStartOf(today()); }
   save();
   return true;
 }
@@ -641,19 +789,26 @@ function submitSettings() {
 /* ---------- 이벤트 ---------- */
 sheetForm.addEventListener('submit', (ev) => {
   ev.preventDefault();
-  const ok = mode === 'entry' ? submitEntry() : mode === 'settings' ? submitSettings() : true;
+  const ok = mode === 'entry' ? submitEntry() : mode === 'settings' ? submitSettings() : mode === 'rule' ? submitRule() : true;
   if (ok) { closeSheet(); render(); }
 });
 // 지우기는 한 번 더 눌러야 해요 (브라우저 확인 창 없이)
 sheetDelete.addEventListener('click', () => {
-  if (!editing) return;
+  if (!editing && !editingRule) return;
   if (sheetDelete.dataset.armed !== '1') {
     sheetDelete.dataset.armed = '1';
     sheetDelete.textContent = '한 번 더 누르면 지워요';
     return;
   }
-  data.deleted[editing.id] = Date.now();
-  data.entries = data.entries.filter((e) => e !== editing);
+  if (mode === 'rule') {
+    // 반복만 지워요. 이미 적힌 기록은 남아요
+    const id = editingRule.id;
+    data.fixed = data.fixed.filter((f) => f.id !== id);
+    data.setRev = Date.now();
+  } else {
+    data.deleted[editing.id] = Date.now();
+    data.entries = data.entries.filter((e) => e !== editing);
+  }
   save(); closeSheet(); render();
 });
 sheet.addEventListener('click', (ev) => {
@@ -665,21 +820,25 @@ sheet.addEventListener('click', (ev) => {
   if (a === 'kind-out' || a === 'kind-in') {
     const k = a === 'kind-in' ? 'in' : 'out';
     if (sheetForm.elements.kind.value === k) return;
-    const keep = { amount: sheetForm.elements.amount.value, date: sheetForm.elements.date.value, memo: sheetForm.elements.memo.value };
+    const el = sheetForm.elements;
+    const keep = { amount: el.amount.value, date: el.date.value, memo: el.memo.value, repeat: el.repeat ? el.repeat.value === '1' : false, end: el.end ? el.end.value : '' };
     openEntry(null, k, { keep });
   }
-  else if (a === 'when-monthly' || a === 'when-once') {
-    const box = btn.closest('.fixed-edit');
-    const once = a === 'when-once';
-    box.querySelector('[data-action=when-monthly]').setAttribute('aria-pressed', String(!once));
-    box.querySelector('[data-action=when-once]').setAttribute('aria-pressed', String(once));
-    box.querySelector('.day-in').hidden = once;
+  else if (a === 'rep-on' || a === 'rep-off') { setRepeat(a === 'rep-on'); sheetForm.elements.repeat.dataset.touched = '1'; }
+  else if (a === 'open-rule') { openRule(btn.dataset.id); } // 시트를 닫지 않고 내용만 바꿔요 (닫으면 close 이벤트가 상태를 지워요)
+  else if (a === 'open-paid') { editingRule = null; editing = null; openEntry(btn.dataset.id); }
+  else if (a === 'record-rule') {
+    const f = data.fixed.find((x) => x.id === btn.dataset.id);
+    if (!f) return;
+    const m = monthOf(periodOf(viewStart)), t = today();
+    let d = dayIn(m, f.day); if (m === ymd(t).slice(0, 7) && d > t) d = t;
+    editingRule = null; editing = null;
+    openEntry(null, 'out', { preset: { amount: f.amount, date: ymd(d), memo: f.name, type: typeOf(f.type, 'out') ? f.type : FIXED_TYPE, cat: f.cat, fixedId: f.id } });
+    if (!f.amount) setTimeout(() => document.getElementById('f-amount')?.focus(), 60);
   }
   else if (a === 'add-cat') { document.getElementById('cat-rows').insertAdjacentHTML('beforeend', catRow(null)); document.querySelector('#cat-rows .edit-row:last-child input').focus(); }
-  else if (a === 'add-fixed') { const list = document.getElementById('fixed-rows'); list.insertAdjacentHTML('beforeend', fixedRow(null)); list.lastElementChild.querySelector('input').focus(); }
   else if (a === 'add-type') { const list = document.getElementById(btn.dataset.list); list.insertAdjacentHTML('beforeend', typeChipEdit(null)); list.lastElementChild.querySelector('input').focus(); }
   else if (a === 'remove-row') { btn.closest('.edit-row').remove(); }
-  else if (a === 'remove-fixed') { btn.closest('.fixed-edit').remove(); }
   else if (a === 'remove-type') { btn.closest('.type-edit').remove(); }
   else if (a === 'export') { exportData(); }
   else if (a === 'go-login') { localStorage.removeItem(LOCAL_KEY); closeSheet(); location.hash = '#login'; render(); }
@@ -688,20 +847,26 @@ sheet.addEventListener('click', (ev) => {
     localStorage.removeItem(LOCAL_KEY); closeSheet(); cloud().signOut && cloud().signOut();
   }
   else if (a === 'import') { document.getElementById('import-file').click(); }
-  else if (a === 'weple') { document.getElementById('weple-file').click(); }
-  else if (a === 'weple-apply' && pendingWeple) {
-    const n = applyWeple(pendingWeple); pendingWeple = null; save(); closeSheet(); location.hash = '#list'; render();
-    showToast(`내역 ${n}개를 가져왔어요`);
-  }
   else if (a === 'import-apply' && pendingImport) {
     data = pendingImport; pendingImport = null; data.setRev = Date.now(); for (const e of data.entries) e.u = Date.now(); save(); closeSheet(); viewStart = periodStartOf(today()); render();
   }
 });
-sheet.addEventListener('close', () => { mode = null; editing = null; pendingImport = null; pendingWeple = null; });
+sheet.addEventListener('close', () => { mode = null; editing = null; editingRule = null; pendingImport = null; });
+function setRepeat(on) {
+  const box = sheetBody.querySelector('.rep');
+  if (!box) return;
+  box.querySelector('[data-action=rep-off]').setAttribute('aria-pressed', String(!on));
+  box.querySelector('[data-action=rep-on]').setAttribute('aria-pressed', String(on));
+  sheetForm.elements.repeat.value = on ? '1' : '';
+  box.querySelector('.rep-more').hidden = !on;
+}
 // 지출 분류를 고르면 그 분류에 늘 쓰던 예산이 먼저 골라져요
 sheet.addEventListener('change', (ev) => {
   const el = ev.target;
   if (mode !== 'entry' || el.name !== 'type' || sheetForm.elements.kind.value !== 'out') return;
+  // '고정지출'을 고르면 반복을 매달로 켜 둬요 (직접 바꾼 적이 없을 때만)
+  const rep = sheetForm.elements.repeat;
+  if (rep && !rep.dataset.touched) setRepeat(el.value === FIXED_TYPE);
   const cat = data.typeBudget[el.value];
   if (cat === undefined) return;
   const r = Array.from(sheetBody.querySelectorAll('#cat-chips input')).find((i) => i.value === cat);
@@ -710,6 +875,7 @@ sheet.addEventListener('change', (ev) => {
 // 금액 칸은 적는 대로 쉼표를 넣어요
 sheet.addEventListener('input', (ev) => {
   const el = ev.target;
+  if (el.name === 'day') { el.value = String(digits(el.value) || '').slice(0, 2); }
   if (el.id === 'f-amount' || el.dataset.k === 'budget' || el.dataset.k === 'amount') {
     const n = digits(el.value);
     el.value = n ? won(n) : '';
@@ -721,18 +887,26 @@ app.addEventListener('click', (ev) => {
   const entry = ev.target.closest('[data-entry]');
   if (entry) { editing = null; openEntry(entry.dataset.entry); return; }
   const fx = ev.target.closest('[data-fixed]');
-  if (fx) { openFixed(fx.dataset.fixed); return; }
+  if (fx) { openRule(fx.dataset.fixed); return; }
   const btn = ev.target.closest('[data-action]');
   if (!btn) return;
   const a = btn.dataset.action;
   if (a === 'settings') openSettings(btn.dataset.focus);
   else if (a === 'skip-login') { localStorage.setItem(LOCAL_KEY, '1'); location.hash = '#home'; render(); }
   else if (a === 'toggle-types') { showAllTypes = !showAllTypes; render(); }
+  else if (a === 'add-repeat') {
+    editing = null;
+    const p = periodOf(viewStart), t = today();
+    const date = t >= p.start && t <= p.end ? t : p.start;
+    openEntry(null, 'out', { preset: { amount: '', date: ymd(date), memo: '', type: FIXED_TYPE, fixedId: '', repeat: true } });
+    setTimeout(() => document.getElementById('f-amount')?.focus(), 60);
+  }
+  else if (a === 'this-month') { viewStart = periodStartOf(today()); render(); }
   else if (a === 'prev') { viewStart = shiftPeriod(viewStart, -1); render(); }
   else if (a === 'next') { viewStart = shiftPeriod(viewStart, 1); render(); }
 });
 document.getElementById('add-btn').addEventListener('click', () => { editing = null; openEntry(null, 'out'); });
-window.addEventListener('hashchange', () => { if (location.hash === '#list') viewStart = periodStartOf(today()); render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); }); // 보던 달은 홈·가계부가 같이 써요
 window.addEventListener('storage', (ev) => { if (ev.key === KEY) { data = load(); render(); } });
 app.addEventListener('submit', (ev) => {
   if (ev.target.id !== 'login-form') return;
@@ -801,112 +975,7 @@ document.getElementById('import-file').addEventListener('change', async (ev) => 
   }
 });
 
-/* ---------- 위플 가계부 CSV 가져오기 ----------
-   열: 사용자, 거래일, 수입/지출, 금액, 분류, 하위 분류, 내역, 지불, 카드, 메모
-   - 분류는 이름이 같은 분류에 넣고, 없으면 새로 만들어요.
-   - 예산에서는 빼지 않아요(예산 칸은 '빼지 않기'). 필요하면 내역을 눌러 바꿔요.
-   - 내역과 메모는 메모 칸에 '내역 · 메모'로 합쳐요. 지불 수단은 가져오지 않아요. */
-function parseCSV(text) {
-  const rows = []; let row = []; let cell = ''; let q = false;
-  text = text.replace(/^\uFEFF/, '');
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (q) {
-      if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
-      else cell += ch;
-    } else if (ch === '"') q = true;
-    else if (ch === ',') { row.push(cell); cell = ''; }
-    else if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && text[i + 1] === '\n') i++;
-      row.push(cell); cell = ''; rows.push(row); row = [];
-    } else cell += ch;
-  }
-  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
-  return rows.filter((r) => r.some((c) => c.trim() !== ''));
-}
 function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
-function readWeple(text) {
-  const rows = parseCSV(text);
-  if (!rows.length) return null;
-  const h = rows[0].map((c) => c.trim());
-  const col = (name) => h.indexOf(name);
-  const C = { date: col('거래일'), kind: col('수입/지출'), amount: col('금액'), type: col('분류'), sub: col('하위 분류'), what: col('내역'), memo: col('메모') };
-  if (C.date < 0 || C.kind < 0 || C.amount < 0) return null;
-  const seen = {};
-  const items = [];
-  let skipped = 0;
-  for (const r of rows.slice(1)) {
-    const get = (i) => (i >= 0 && r[i] != null ? String(r[i]).trim() : '');
-    let date = get(C.date).replace(/[./]/g, '-').slice(0, 10);
-    const m = date.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-    if (m) date = `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
-    const amount = digits(get(C.amount));
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !amount) { skipped++; continue; }
-    const kind = get(C.kind).includes('수입') ? 'in' : 'out';
-    const typeName = (get(C.type) || '기타').slice(0, 12);
-    const memo = [get(C.what), get(C.memo).replace(/\s*\n\s*/g, ' ')].filter(Boolean).join(' · ').slice(0, 100);
-    const key = [date, kind, amount, typeName, get(C.what), get(C.memo)].join('|');
-    seen[key] = (seen[key] || 0) + 1;
-    items.push({ id: 'w' + hashStr(key + '#' + seen[key]), date, kind, amount, typeName, memo });
-  }
-  if (!items.length) return null;
-  return { items, skipped };
-}
-function findType(kind, name) { return (kind === 'in' ? data.inTypes : outTypesAll()).find((t) => t.name === name); }
-function summarizeWeple(w) {
-  const have = new Set(data.entries.map((e) => e.id));
-  const fresh = w.items.filter((x) => !have.has(x.id));
-  const outN = fresh.filter((x) => x.kind === 'out').length;
-  const newTypes = new Set(fresh.filter((x) => !findType(x.kind, x.typeName)).map((x) => x.kind + ':' + x.typeName));
-  const dates = fresh.map((x) => x.date).sort();
-  return { fresh, outN, inN: fresh.length - outN, newTypes: newTypes.size, dup: w.items.length - fresh.length, from: dates[0], to: dates[dates.length - 1] };
-}
-function applyWeple(w) {
-  const s = summarizeWeple(w);
-  let i = 0;
-  for (const x of s.fresh) {
-    let t = findType(x.kind, x.typeName);
-    if (!t) {
-      t = { id: uid() + (i++), name: x.typeName, color: x.kind === 'in' ? 'job' : PALETTE[data.outTypes.length % PALETTE.length] };
-      (x.kind === 'in' ? data.inTypes : data.outTypes).push(t);
-    }
-    data.entries.push({ id: x.id, kind: x.kind, date: x.date, amount: x.amount, type: t.id, typeName: t.name, cat: '', catName: '', fixedId: '', memo: x.memo, at: 0, u: Date.now() });
-  }
-  data.setRev = Date.now();
-  return s.fresh.length;
-}
-const shortDate = (s) => { const d = parse(s); return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`; };
-document.getElementById('weple-file').addEventListener('change', async (ev) => {
-  const file = ev.target.files[0];
-  ev.target.value = '';
-  if (!file) return;
-  const box = document.getElementById('weple-confirm');
-  const msg = document.getElementById('weple-msg');
-  try {
-    const w = readWeple(await file.text());
-    if (!w) throw new Error('bad');
-    const s = summarizeWeple(w);
-    if (!box) return;
-    if (!s.fresh.length) {
-      pendingWeple = null;
-      msg.textContent = `이 파일의 내역 ${w.items.length}개는 이미 다 들어 있어요.`;
-      box.hidden = false; box.querySelector('button').hidden = true;
-      return;
-    }
-    pendingWeple = w;
-    const parts = [`${shortDate(s.from)}부터 ${shortDate(s.to)}까지 지출 ${s.outN}개, 수입 ${s.inN}개를 가져와요.`];
-    if (s.newTypes) parts.push(`위플에서 쓰던 분류 ${s.newTypes}개가 새로 생겨요.`);
-    if (s.dup) parts.push(`이미 들어 있는 ${s.dup}개는 건너뛰어요.`);
-    if (w.skipped) parts.push(`날짜나 금액을 읽지 못한 ${w.skipped}줄은 빼요.`);
-    parts.push('예산에서는 빼지 않고 기록만 남겨요.');
-    msg.textContent = parts.join(' ');
-    box.hidden = false; box.querySelector('button').hidden = false;
-    box.querySelector('button').focus();
-  } catch (e) {
-    pendingWeple = null;
-    sheetError.textContent = '이 파일은 읽을 수 없어요. 위플 가계부에서 내보낸 CSV 파일인지 확인해 주세요.';
-  }
-});
 
 /* ---------- 알림 ---------- */
 let toastTimer = null;

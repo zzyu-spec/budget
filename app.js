@@ -15,7 +15,7 @@ function freeColor(used, start = 0) {
   for (let k = 0; k < AUTO.length; k++) { const c = autoColor(start + k); if (!used.has(c)) return c; }
   return autoColor(start + used.size);
 }
-const COLOR_SET = 2; // 1: 카테고리마다 색, 2: 한 목록 안에서 색이 겹치지 않게 (혜준 님 2026-12-21)
+const COLOR_SET = 3; // 1: 카테고리마다 색, 2·3: 한 목록 안에서 색이 겹치지 않게, 회색 고정지출에도 색 (혜준 님 2026-12-21)
 const WEEK = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
 const BASE_TYPE = '기타'; // 지울 수 없는 기본 카테고리
 const FIXED_TYPE = 'fixed'; // 늘 있는 '고정지출' 지출 분류
@@ -95,7 +95,7 @@ const today = () => { const t = new Date(); return new Date(t.getFullYear(), t.g
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return defaults();
+    if (!raw) return normalize(defaults());
     return normalize(JSON.parse(raw)) || defaults();
   } catch (e) { return defaults(); }
 }
@@ -123,7 +123,7 @@ function dedupeColors(d) {
   const all = [...d.outTypes];
   let at = d.fixedIndex;
   if (!(at >= 0 && at <= all.length)) { const h = all.findIndex((t) => t.name === '의료·건강'); at = h < 0 ? all.length : h + 1; }
-  all.splice(at, 0, { id: FIXED_TYPE, color: d.fixedColor });
+  all.splice(at, 0, { id: FIXED_TYPE, color: d.fixedColor === 'basic' ? '' : d.fixedColor }); // 회색은 예전 기본값이라 새 색을 넣어요
   const outAll = fix(all, 0);
   const fixed = outAll.find((t) => t.id === FIXED_TYPE);
   const outTypes = outAll.filter((t) => t.id !== FIXED_TYPE);

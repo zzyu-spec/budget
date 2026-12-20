@@ -210,8 +210,8 @@ fieldset.field { border: none; margin: 0; padding: 0; min-width: 0; }
 .set-group { display: flex; flex-direction: column; gap: 8px; }
 .set-group h3 { margin: 0; font-size: 14px; font-weight: 700; }
 .set-group .help { margin: 0; font-size: 12px; color: var(--muted); }
-.edit-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) 40px; gap: 8px; align-items: center; }
-.edit-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) 40px; gap: 8px; font-size: 12px; color: var(--muted); }
+.edit-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1.1fr) 40px; gap: 8px; align-items: center; }
+.edit-head { display: grid; grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1.1fr) 40px; gap: 8px; font-size: 12px; color: var(--muted); }
 .edit-head span { padding-left: 13px; }
 .edit-head:has(+ .set-group:empty) { display: none; }
 .edit-row input { height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); padding: 0 12px; font-size: 16px; width: 100%; min-width: 0; }
@@ -322,3 +322,16 @@ button, input, textarea, select, legend, label { word-break: keep-all; overflow-
 .type-edit.wide input { width: 9em; }
 .pay-sum { display: flex; flex-direction: column; gap: 4px; padding-top: 10px; border-top: 1px solid var(--soft); font-size: 13px; }
 .pay-sum .num { color: var(--over); }
+/* 순서 바꾸기 */
+.grip { width: 32px; height: 40px; padding: 0; border: none; background: none; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; touch-action: none; cursor: grab; flex-shrink: 0; }
+.grip svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.type-edits.sort-list { flex-direction: column; flex-wrap: nowrap; gap: 8px; }
+.sort-list .type-edit { display: flex; height: 46px; border-radius: 14px; padding-left: 4px; }
+.sort-list .type-edit input { flex: 1; width: auto; }
+.sort-list .type-edit.lock input { color: var(--muted); -webkit-text-fill-color: var(--muted); opacity: 1; }
+.sort-list .type-edit.lock small { padding: 0 14px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+[data-sort-item].dragging { position: relative; z-index: 2; background: var(--surface); box-shadow: 0 6px 18px rgba(20,20,45,0.18); border-radius: 14px; }
+.edit-row[data-sort-item] { border-radius: 14px; }
+/* 고정지출은 늘 반복: 켜고 끄는 버튼은 숨겨요 */
+.rep.locked > .seg { display: none; }
+.rep.locked > span::after { content: ' · 고정지출은 늘 반복돼요'; color: var(--muted); font-size: 12px; }

@@ -160,6 +160,7 @@ function normalizeBase(d) {
       name: String(e.name || '').slice(0, 40), memo: String(e.memo || '').slice(0, 100), at: Number(e.at) || 0, u: Number(e.u) || 0
     })).filter((e) => !(d.deleted && d.deleted[e.id])),
     outTypes, inTypes, typeBudget,
+    fixedIndex: Number.isInteger(d.fixedIndex) ? d.fixedIndex : -1, // '고정지출' 분류 자리 (-1이면 의료·건강 다음)
     deleted: d.deleted && typeof d.deleted === 'object' ? { ...d.deleted } : {},
     setRev: Number(d.setRev) || 0,
     // 결제수단: 혜준 님이 직접 만드는 카드·통장 이름
@@ -204,8 +205,9 @@ function payLabel(e) { const x = payOf(e.pay); return x ? x.name : (e.pay ? e.pa
 // '고정지출'은 의료·건강 다음에 보여요 (혜준 님이 말한 순서)
 function outTypesAll() {
   const list = [...data.outTypes];
-  const i = list.findIndex((t) => t.name === '의료·건강');
-  list.splice(i < 0 ? list.length : i + 1, 0, { id: FIXED_TYPE, name: '고정지출', color: 'basic' });
+  let i = data.fixedIndex;
+  if (!(i >= 0 && i <= list.length)) { const h = list.findIndex((t) => t.name === '의료·건강'); i = h < 0 ? list.length : h + 1; }
+  list.splice(i, 0, { id: FIXED_TYPE, name: '고정지출', color: 'basic' });
   return list;
 }
 /* 분류를 새 목록으로 한 번 바꿔요. 어느 기기에서 해도 같은 결과가 나오게 분류 id를 이름으로 만들어요.
@@ -590,7 +592,7 @@ function renderList() {
     </section>
     ${renderCalendar(p, shown)}
     ${typeCard}
-    ${dayFilter || typeFilter ? `<div class="filter-bar"><div class="filter-chips">${dayFilter ? `<button type="button" class="filter-chip" data-action="day-clear" aria-label="${parse(dayFilter).getDate()}일만 보기 그만하기">${parse(dayFilter).getMonth() + 1}월 ${parse(dayFilter).getDate()}일 ${ICON.x}</button>` : ''}${typeFilter ? `<button type="button" class="filter-chip" data-action="filter-clear" aria-label="${esc(typeFilter)}만 보기 그만하기">${esc(typeFilter)}만 ${ICON.x}</button>` : ''}</div><span class="muted num">${won(list.reduce((a, e) => a + (e.kind === 'in' ? 0 : e.amount), 0))}원 · ${list.length}건</span></div>` : ''}
+    ${dayFilter || typeFilter ? `<div class="filter-bar"><div class="filter-chips">${dayFilter ? `<button type="button" class="filter-chip" data-action="day-clear" aria-label="${parse(dayFilter).getDate()}일만 보기 그만하기">${parse(dayFilter).getMonth() + 1}월 ${parse(dayFilter).getDate()}일${ICON.x}</button>` : ''}${typeFilter ? `<button type="button" class="filter-chip" data-action="filter-clear" aria-label="${esc(typeFilter)}만 보기 그만하기">${esc(typeFilter)}${ICON.x}</button>` : ''}</div><span class="muted num">${won(list.reduce((a, e) => a + (e.kind === 'in' ? 0 : e.amount), 0))}원 · ${list.length}건</span></div>` : ''}
     ${body}`;
 }
 
@@ -658,11 +660,12 @@ function openEntry(id, kind, opts = {}) {
   const payExtra = sameKind && e.pay && !payOf(e.pay) ? `<label><input type="radio" name="pay" value="${esc(e.pay)}" checked><span>${esc(e.payName || '지운 결제수단')}</span></label>` : '';
   const fixedId = e ? e.fixedId : (pre ? pre.fixedId : '');
   const rule = fixedId ? data.fixed.find((f) => f.id === fixedId) : null;
-  const repOn = !!(opts.keep ? opts.keep.repeat : (pre && pre.repeat));
+  const repLocked = selType === FIXED_TYPE; // 고정지출은 늘 반복이에요
+  const repOn = repLocked || !!(opts.keep ? opts.keep.repeat : (pre && pre.repeat));
   const keepEvery = opts.keep && Number(opts.keep.every) > 0 ? Number(opts.keep.every) : 1;
   const repeatHtml = k !== 'out' ? '' : rule
     ? `<p class="rep-note">${cycleText(rule)}에 반복되는 지출이에요. <button type="button" class="link-btn inline" data-action="open-rule" data-id="${esc(rule.id)}">반복 고치기</button></p>`
-    : `<div class="field rep">
+    : `<div class="field rep${repLocked ? ' locked' : ''}">
         <span>반복</span>
         <div class="seg mini" role="group" aria-label="반복">
           <button type="button" data-action="rep-off" aria-pressed="${!repOn}">안 함</button>
@@ -766,10 +769,10 @@ function dropAfter(fid, endM) {
 
 // 결제수단 고르기 칩 + 새로 추가
 function payChips(sel, extra) {
+  if (!extra && !payOf(sel) && sel !== null) sel = data.pays[0] ? data.pays[0].id : ''; // 안 고르면 첫 결제수단
   let html = data.pays.map((x) => `<label><input type="radio" name="pay" value="${esc(x.id)}"${x.id === sel ? ' checked' : ''}><span>${esc(x.name)}</span></label>`).join('');
   if (extra) html += extra;
-  html += `<label><input type="radio" name="pay" value=""${sel && (payOf(sel) || extra) ? '' : ' checked'}><span>안 고르기</span></label>`;
-  html += `<button type="button" class="chip-add" data-action="pay-new">+ 새로</button>`;
+  html += `<button type="button" class="chip-add" data-action="pay-new">+ 추가</button>`;
   return `<div class="opt-grid" id="pay-chips">${html}</div>
     <div class="pay-new" hidden><input name="newPay" type="text" maxlength="20" autocomplete="off" placeholder="예: 신한카드, 토스 통장" aria-label="새 결제수단 이름"><button type="button" class="btn ghost small" data-action="pay-new-cancel">취소</button></div>`;
 }
@@ -784,17 +787,21 @@ function readPay(fd) {
   return String(fd.get('pay') || '');
 }
 function catRow(c) {
-  return `<div class="edit-row" data-id="${c ? esc(c.id) : ''}">
+  return `<div class="edit-row" data-sort-item data-id="${c ? esc(c.id) : ''}">
+    <button type="button" class="grip" aria-label="끌어서 순서 바꾸기 (위아래 화살표 키로도 돼요)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button>
     <input type="text" data-k="name" maxlength="20" placeholder="예산 이름" aria-label="예산 이름" value="${c ? esc(c.name) : ''}">
     <input type="text" data-k="budget" inputmode="numeric" class="num" placeholder="금액(원)" aria-label="한 달 예산" value="${c && c.budget ? won(c.budget) : ''}">
     <button type="button" class="x" data-action="remove-row" aria-label="이 예산 지우기">${ICON.x}</button>
   </div>`;
 }
 function payEdit(x) {
-  return `<span class="type-edit wide" data-id="${x ? esc(x.id) : ''}"><input type="text" data-k="name" maxlength="20" placeholder="예: 신한카드" aria-label="결제수단 이름" value="${x ? esc(x.name) : ''}"><button type="button" class="x" data-action="remove-type" aria-label="이 결제수단 지우기">${ICON.x}</button></span>`;
+  return `<span class="type-edit" data-sort-item data-id="${x ? esc(x.id) : ''}"><button type="button" class="grip" aria-label="끌어서 순서 바꾸기 (위아래 화살표 키로도 돼요)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button><input type="text" data-k="name" maxlength="20" placeholder="예: 신한카드" aria-label="결제수단 이름" value="${x ? esc(x.name) : ''}"><button type="button" class="x" data-action="remove-type" aria-label="이 결제수단 지우기">${ICON.x}</button></span>`;
+}
+function fixedLockRow() {
+  return `<span class="type-edit lock" data-sort-item data-id="${FIXED_TYPE}"><button type="button" class="grip" aria-label="끌어서 순서 바꾸기 (위아래 화살표 키로도 돼요)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button><input type="text" value="고정지출" aria-label="고정지출 (늘 있어요)" disabled><small>늘 있어요</small></span>`;
 }
 function typeChipEdit(t) {
-  return `<span class="type-edit" data-id="${t ? esc(t.id) : ''}"><input type="text" data-k="name" maxlength="12" placeholder="새 분류" aria-label="분류 이름" value="${t ? esc(t.name) : ''}"><button type="button" class="x" data-action="remove-type" aria-label="이 분류 지우기">${ICON.x}</button></span>`;
+  return `<span class="type-edit" data-sort-item data-id="${t ? esc(t.id) : ''}"><button type="button" class="grip" aria-label="끌어서 순서 바꾸기 (위아래 화살표 키로도 돼요)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button><input type="text" data-k="name" maxlength="12" placeholder="새 분류" aria-label="분류 이름" value="${t ? esc(t.name) : ''}"><button type="button" class="x" data-action="remove-type" aria-label="이 분류 지우기">${ICON.x}</button></span>`;
 }
 /* 설정: 첫 화면은 목록, 누르면 칸마다 따로 열려요 */
 const THEME_KEY = 'budget:theme';
@@ -841,24 +848,24 @@ function openSettings(page) {
          <button type="button" class="btn primary small" data-action="go-login">하루결 계정으로 로그인</button>`, { noActions: true });
   } else if (page === 'budget') {
     sub('예산', `
-      <p class="help">한 달에 쓸 돈을 나눠 두는 칸이에요. 홈에서 예산마다 남은 돈을 보여 줘요.</p>
-      <div class="edit-head" aria-hidden="true"><span>이름</span><span>한 달 예산</span></div>
+      <p class="help">한 달에 쓸 돈을 나눠 두는 칸이에요. 홈에서 예산마다 남은 돈을 보여 줘요. ≡를 끌어서 순서를 바꿔요.</p>
+      <div class="edit-head" aria-hidden="true"><span></span><span>이름</span><span>한 달 예산</span></div>
       <div id="cat-rows" class="set-group">${data.categories.map(catRow).join('')}</div>
       <button type="button" class="add-row" data-action="add-cat">+ 예산 추가</button>`);
   } else if (page === 'out') {
     sub('지출 분류', `
-      <p class="help">식사, 쇼핑처럼 어디에 썼는지 고르는 이름이에요. '고정지출' 분류는 늘 있어요.</p>
-      <div id="out-types" class="type-edits">${data.outTypes.map(typeChipEdit).join('')}</div>
+      <p class="help">식사, 쇼핑처럼 어디에 썼는지 고르는 이름이에요. '고정지출' 분류는 늘 있어요. ≡를 끌어서 순서를 바꿔요.</p>
+      <div id="out-types" class="type-edits sort-list">${outTypesAll().map((t) => t.id === FIXED_TYPE ? fixedLockRow() : typeChipEdit(t)).join('')}</div>
       <button type="button" class="add-row" data-action="add-type" data-list="out-types">+ 분류 추가</button>`);
   } else if (page === 'pay') {
     sub('결제수단', `
-      <p class="help">기록할 때 어느 카드나 통장으로 냈는지 고르는 이름이에요. 이름은 마음대로 정하면 돼요.</p>
-      <div id="pay-list" class="type-edits">${data.pays.map(payEdit).join('')}</div>
+      <p class="help">기록할 때 어느 카드나 통장으로 냈는지 고르는 이름이에요. 이름은 마음대로 정하면 돼요. ≡를 끌어서 순서를 바꿔요.</p>
+      <div id="pay-list" class="type-edits sort-list">${data.pays.map(payEdit).join('')}</div>
       <button type="button" class="add-row" data-action="add-pay">+ 결제수단 추가</button>`);
   } else if (page === 'in') {
     sub('수입 분류', `
-      <p class="help">월급, 용돈처럼 어디서 들어왔는지 고르는 이름이에요.</p>
-      <div id="in-types" class="type-edits">${data.inTypes.map(typeChipEdit).join('')}</div>
+      <p class="help">월급, 용돈처럼 어디서 들어왔는지 고르는 이름이에요. ≡를 끌어서 순서를 바꿔요.</p>
+      <div id="in-types" class="type-edits sort-list">${data.inTypes.map(typeChipEdit).join('')}</div>
       <button type="button" class="add-row" data-action="add-type" data-list="in-types">+ 분류 추가</button>`);
   } else if (page === 'theme') {
     const t = themeNow();
@@ -931,6 +938,7 @@ function readTypes(listId, old, color) {
   const out = [];
   let i = 0;
   for (const el of sheetBody.querySelectorAll(`#${listId} .type-edit`)) {
+    if (el.dataset.id === FIXED_TYPE) { readTypes.fixedAt = out.length; continue; }
     const name = el.querySelector('input').value.trim();
     if (!name) continue;
     const prev = old.find((t) => t.id === el.dataset.id);
@@ -953,7 +961,9 @@ function submitSettings() {
     }
   }
   if (sheetBody.querySelector('#out-types')) {
+    readTypes.fixedAt = -1;
     outTypes = readTypes('out-types', data.outTypes);
+    data.fixedIndex = readTypes.fixedAt;
     if (!outTypes.length) { sheetError.textContent = '지출 분류가 하나는 있어야 해요.'; return false; }
   }
   if (sheetBody.querySelector('#pay-list')) {
@@ -1069,6 +1079,44 @@ sheet.addEventListener('click', (ev) => {
     data = pendingImport; pendingImport = null; data.setRev = Date.now(); for (const e of data.entries) e.u = Date.now(); save(); closeSheet(); viewStart = periodStartOf(today()); render();
   }
 });
+/* 순서 바꾸기: ≡를 누른 채 위아래로 끌어요 (터치·마우스 같이). 화살표 키로도 돼요 */
+sheet.addEventListener('pointerdown', (ev) => {
+  const grip = ev.target.closest('.grip');
+  if (!grip) return;
+  const row = grip.closest('[data-sort-item]'), list = row && row.parentElement;
+  if (!list) return;
+  ev.preventDefault();
+  // 줄을 옮기면 포인터 잡기가 풀려서, 문서 전체에서 움직임을 받아요
+  row.classList.add('dragging');
+  let timer = null, lastY = ev.clientY;
+  const place = () => {
+    const items = [...list.children].filter((c) => c !== row && c.hasAttribute('data-sort-item'));
+    const before = items.find((it) => { const r = it.getBoundingClientRect(); return lastY < r.top + r.height / 2; });
+    if (before) { if (row.nextElementSibling !== before) list.insertBefore(row, before); }
+    else if (items.length && list.lastElementChild !== row) items[items.length - 1].after(row);
+  };
+  const move = (e) => {
+    lastY = e.clientY; place();
+    const r = sheet.getBoundingClientRect();
+    clearInterval(timer);
+    const edge = lastY < r.top + 70 ? -10 : lastY > r.bottom - 110 ? 10 : 0;
+    if (edge) timer = setInterval(() => { sheet.scrollTop += edge; place(); }, 30);
+  };
+  const up = () => {
+    clearInterval(timer); row.classList.remove('dragging');
+    document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+  };
+  document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+});
+sheet.addEventListener('keydown', (ev) => {
+  const grip = ev.target.closest && ev.target.closest('.grip');
+  if (!grip || (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown')) return;
+  ev.preventDefault();
+  const row = grip.closest('[data-sort-item]');
+  if (ev.key === 'ArrowUp' && row.previousElementSibling) row.previousElementSibling.before(row);
+  if (ev.key === 'ArrowDown' && row.nextElementSibling) row.nextElementSibling.after(row);
+  grip.focus();
+});
 sheet.addEventListener('close', () => { mode = null; editing = null; editingRule = null; pendingImport = null; });
 function setRepeat(on) {
   const box = sheetBody.querySelector('.rep');
@@ -1089,7 +1137,13 @@ sheet.addEventListener('change', (ev) => {
   if (mode !== 'entry' || el.name !== 'type' || sheetForm.elements.kind.value !== 'out') return;
   // '고정지출'을 고르면 반복을 매달로 켜 둬요 (직접 바꾼 적이 없을 때만)
   const rep = sheetForm.elements.repeat;
-  if (rep && !rep.dataset.touched) setRepeat(el.value === FIXED_TYPE);
+  const box = sheetBody.querySelector('.rep');
+  if (rep && box) {
+    const lock = el.value === FIXED_TYPE;
+    box.classList.toggle('locked', lock);
+    if (lock) setRepeat(true);
+    else if (!rep.dataset.touched) setRepeat(false);
+  }
   const cat = data.typeBudget[el.value];
   if (cat === undefined) return;
   const r = Array.from(sheetBody.querySelectorAll('#cat-chips input')).find((i) => i.value === cat);
@@ -1223,3 +1277,18 @@ function showToast(text) {
 
 render();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+/* 새 버전이 올라가 있으면 화면으로 돌아올 때 알아서 새로고침해요 (적는 중이면 기다려요) */
+const MY_VER = (document.querySelector('script[src^="app.js"]') || {}).src?.match(/v=(\d+)/)?.[1];
+let verChecking = false;
+async function checkNewVersion() {
+  if (verChecking || !MY_VER || location.protocol !== 'https:') return;
+  verChecking = true;
+  try {
+    const html = await (await fetch('index.html', { cache: 'no-store' })).text();
+    const v = html.match(/app\.js\?v=(\d+)/)?.[1];
+    if (v && v !== MY_VER) { if (!sheet.open) location.reload(); else sheet.addEventListener('close', () => location.reload(), { once: true }); }
+  } catch (e) { /* 인터넷이 없으면 다음에 다시 봐요 */ }
+  verChecking = false;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkNewVersion(); });
+setTimeout(checkNewVersion, 3000);

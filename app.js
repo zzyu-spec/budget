@@ -125,7 +125,8 @@ function periodOf(start) {
 function shiftPeriod(start, n) { return new Date(start.getFullYear(), start.getMonth() + n, data.startDay); }
 function periodLabel(p) { return `${p.start.getMonth() + 1}월`; }
 function periodRange(p) {
-  return `${p.start.getMonth() + 1}월 ${p.start.getDate()}일 ~ ${p.end.getMonth() + 1}월 ${p.end.getDate()}일`;
+  const y1 = p.start.getFullYear(), y2 = p.end.getFullYear();
+  return `${y1}년 ${p.start.getMonth() + 1}월 ${p.start.getDate()}일 ~ ${y2 !== y1 ? y2 + '년 ' : ''}${p.end.getMonth() + 1}월 ${p.end.getDate()}일`;
 }
 // 고정지출이 이 기간 안에 나가는 날짜 (날짜가 없으면 null)
 function fixedDate(f, p) {
@@ -275,7 +276,7 @@ function renderHome() {
   return `
     <header class="head">
       <div>
-        <p>${t.getMonth() + 1}월 ${t.getDate()}일 ${WEEK[t.getDay()]}</p>
+        <p>${t.getFullYear()}년 ${t.getMonth() + 1}월 ${t.getDate()}일 ${WEEK[t.getDay()]}</p>
         <h1>이번 달</h1>
       </div>
       <div class="head-actions"><button type="button" class="icon-btn" data-action="settings" aria-label="설정">${ICON.gear}</button></div>
@@ -325,7 +326,7 @@ function renderList() {
     const out = g.items.reduce((a, e) => a + (e.kind === 'in' ? 0 : e.amount), 0);
     const inc = g.items.reduce((a, e) => a + (e.kind === 'in' ? e.amount : 0), 0);
     const sum = [inc ? `<span class="inc">+${won(inc)}원</span>` : '', out ? `-${won(out)}원` : ''].filter(Boolean).join(' ');
-    return `<section class="day-group" aria-label="${d.getMonth() + 1}월 ${d.getDate()}일">
+    return `<section class="day-group" aria-label="${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일">
       <div class="day-head"><span><span class="num">${d.getDate()}일</span> ${WEEK[d.getDay()]}</span><span class="num">${sum}</span></div>
       <div class="card entries">${g.items.map((e) => {
         const t = typeLabel(e);
@@ -343,7 +344,7 @@ function renderList() {
   return `
     <header class="head">
       <div>
-        <p>가계부</p>
+        <p>${p.start.getFullYear()}년 가계부</p>
         <h1>${periodLabel(p)}</h1>
       </div>
       <div class="head-actions">
